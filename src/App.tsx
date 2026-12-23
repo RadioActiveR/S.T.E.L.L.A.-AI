@@ -1,51 +1,32 @@
 import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { Canvas } from "@react-three/fiber";
+import { EffectComposer, Bloom } from "@react-three/postprocessing";
+import Core, { CoreState } from "./Core";
 import "./App.css";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+const STATES: CoreState[] = ["idle", "thinking", "speaking", "error"];
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+export default function App() {
+  const [state, setState] = useState<CoreState>("idle");
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    <main className="hud">
+      <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={[1, 1.5]}>
+        <Core state={state} />
+        <EffectComposer>
+          <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
+        </EffectComposer>
+      </Canvas>
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+      <h1>S.T.E.L.L.A.</h1>
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
+      <nav aria-label="Test core states">
+        {STATES.map((s) => (
+          <button key={s} aria-pressed={s === state} onClick={() => setState(s)}>
+            {s}
+          </button>
+        ))}
+      </nav>
     </main>
   );
 }
-
-export default App;
