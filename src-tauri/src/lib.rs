@@ -1,3 +1,4 @@
+mod metrics;
 mod weights;
 
 use std::net::TcpStream;
@@ -25,7 +26,14 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![weights::layer_weights])
+        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics])
+        .manage(metrics::Monitor::new())
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                window.maximize()?;
+            }
+            Ok(())
+        })
         .manage(Server(Mutex::new(child)))
         .build(tauri::generate_context!())
         .expect("error while building STELLA")

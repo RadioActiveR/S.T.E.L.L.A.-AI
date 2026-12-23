@@ -15,6 +15,16 @@ export async function modelPath(): Promise<string> {
   return path.trim();
 }
 
+// A request with no prompt just loads the model into memory
+export async function preload() {
+  const response = await fetch("http://localhost:11434/api/generate", {
+    method: "POST",
+    body: JSON.stringify({ model: MODEL }),
+  });
+  if (!response.ok) throw new Error(await response.text());
+  await response.json();
+}
+
 // Streams a reply, calling onToken for each piece of text
 export async function chat(
   messages: Message[],

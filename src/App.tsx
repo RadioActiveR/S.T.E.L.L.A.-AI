@@ -3,15 +3,12 @@ import { Canvas } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import { invoke } from "@tauri-apps/api/core";
 import Core, { type CoreState, type Pulse } from "./Core";
-import { chat, modelPath, MODEL, type Message, type Stats, type Odds } from "./ollama";
+import { chat, modelPath, preload, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
-import { CodeRain, Panel, Spark, useLoaded } from "./Hud";
+import { CodeRain, Panel, Spark, SystemPanels, useLoaded } from "./Hud";
 import "./App.css";
 
-const SYSTEM: Message = {
-  role: "system",
-  content: "You are STELLA, a helpful, concise assistant.",
-};
+const DEFAULT_PROMPT = "You are STELLA, a helpful, concise assistant.";
 
 export default function App() {
   const [state, setState] = useState<CoreState>("idle");
@@ -21,6 +18,7 @@ export default function App() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
   const [open, setOpen] = useState(true);
+  const [prompt, setPrompt] = useState(() => localStorage.getItem("prompt") ?? DEFAULT_PROMPT);
   const [doomed, setDoomed] = useState(0);
   const [weights, setWeights] = useState<number[][]>([]);
   const [rings, setRings] = useState("loading");
@@ -59,6 +57,15 @@ export default function App() {
     load(5);
   }, []);
 
+  const [boot, setBoot] = useState("Loading model into memory");
+  useEffect(() => {
+    if (rings === "loading") return; // wait until Ollama has answered
+    preload().then(
+      () => setBoot(""),
+      (e) => setBoot(`Model did not load: ${e}`)
+    );
+  }, [rings]);
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -94,12 +101,16 @@ export default function App() {
 
     try {
       const result = await chat(
-        [SYSTEM, ...history],
+        [{ role: "system", content: prompt }, ...history],
         (token, odds) => {
           reply += token;
           for (const o of odds) {
             const p = Math.exp(o.logprob);
-            pulses.current.push({ born: performance.now() / 1000, p });
+            pulses.current.push({
+              born: performance.now() / 1000,
+              p,
+              alts: o.top_logprobs?.map((t) => Math.exp(t.logprob)) ?? [],
+            });
             if (p < 0.5) setDoubt(o);
           }
           setState("speaking");
@@ -123,60 +134,19 @@ export default function App() {
   return (
     <main className={open ? "hud" : "hud closed"}>
       <CodeRain />
-      <aside>
-        <button aria-expanded={open} aria-label="Toggle history" onClick={() => setOpen(!open)}>
-          {open ? "«" : "»"}
-        </button>
-        {open && (
-          <>
-            <h1>S.T.E.L.L.A.</h1>
-            <Panel title="Core status">
-              <dl>
-                <dt>Status</dt><dd>{state}</dd>
-                <dt>Model</dt><dd>{MODEL}</dd>
-                <dt>Rings</dt><dd>{rings}</dd>
-              </dl>
-            </Panel>
-            <Panel title="Tokens per second">
-              <dd>{stats ? stats.speed.toFixed(1) : "none yet"}</dd>
-              <Spark values={speeds} />
-            </Panel>
-            <Panel title="Context">
-              <dd>{stats?.context ?? 0}{limit ? ` of ${limit}` : ""} tokens</dd>
-              {limit && <meter min={0} max={limit} value={stats?.context ?? 0} />}
-            </Panel>
-            <Panel title="Model memory">
-              {loaded ? (
-                <>
-                  <dd>{Math.round((loaded.size_vram / loaded.size) * 100)}% on GPU, {(loaded.size / 1e9).toFixed(1)} GB total</dd>
-                  <meter min={0} max={loaded.size} value={loaded.size_vram} />
-                </>
-              ) : (
-                <dd>not loaded</dd>
-              )}
-            </Panel>
-            {doubt && (
-              <Panel title="Last unsure choice">
-                {doubt.top_logprobs?.map((t) => (
-                  <dd key={t.token}>
-                    {JSON.stringify(t.token)} {Math.round(Math.exp(t.logprob) * 100)}%
-                  </dd>
-                ))}
-              </Panel>
-            )}
-            <button disabled={busy} onClick={() => show(Date.now(), [])}>New chat</button>
-            <ul>
-              {chats.map((c) => (
-                <li key={c.id} className={c.id === chatId.current ? "current" : ""}>
-                  <button disabled={busy} onClick={() => show(c.id, c.messages)}>{c.title}</button>
-                  <button disabled={busy} aria-label="Delete chat" onClick={() => remove(c.id)}>
-                    {doomed === c.id ? "Sure?" : "×"}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+      {boot && (
+        <div className="boot" role="status">
+          <h2>STELLA boot sequence</h2>
+          <p>Reading layer weights: {rings}</p>
+          <p>{rings === "loading" ? "Waiting for Ollama" : boot}</p>
+          <button onClick={() => setBoot("")}>Skip</button>
+        </div>
+      )}
+      <div className="visor" aria-hidden="true" />
+
+      <aside className="left">
+        <h1>S.T.E.L.L.A.</h1>
+        <SystemPanels />
       </aside>
 
       <section className="centre">
@@ -188,6 +158,80 @@ export default function App() {
             </EffectComposer>
           </Canvas>
         </div>
+      </section>
+
+      <aside className="right">
+        <button aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Hide chat »" : "« Show chat"}
+        </button>
+        <div className={`emblem ${state}`}><span>{state}</span></div>
+        <Panel title="Neural core">
+          <dl>
+            <dt>Model</dt><dd>{MODEL}</dd>
+            <dt>Rings</dt><dd>{rings}</dd>
+          </dl>
+        </Panel>
+        <Panel title="Tokens per second">
+          <dd>{stats ? stats.speed.toFixed(1) : "none yet"}</dd>
+          <Spark values={speeds} />
+        </Panel>
+        <Panel title="Context">
+          <dd>{stats?.context ?? 0}{limit ? ` of ${limit}` : ""} tokens</dd>
+          {limit && <meter min={0} max={limit} value={stats?.context ?? 0} />}
+        </Panel>
+        <Panel title="Model memory">
+          <dd>
+            {loaded
+              ? `${Math.round((loaded.size_vram / loaded.size) * 100)}% on GPU of ${(loaded.size / 1e9).toFixed(1)} GB`
+              : "not loaded"}
+          </dd>
+        </Panel>
+        {doubt && (
+          <Panel title="Last unsure choice">
+            {doubt.top_logprobs?.map((t) => (
+              <dd key={t.token}>{JSON.stringify(t.token)} {Math.round(Math.exp(t.logprob) * 100)}%</dd>
+            ))}
+          </Panel>
+        )}
+      </aside>
+
+      {/* Hidden rather than removed, so a half-typed message survives */}
+      <aside className="chat" hidden={!open}>
+        <header>STELLA terminal, v0.1.8</header>
+        <div className="tools">
+          <button disabled={busy} onClick={() => show(Date.now(), [])}>New chat</button>
+          <details>
+            <summary>Saved chats ({chats.length})</summary>
+            <ul>
+              {chats.map((c) => (
+                <li key={c.id} className={c.id === chatId.current ? "current" : ""}>
+                  <button disabled={busy} onClick={() => show(c.id, c.messages)}>{c.title}</button>
+                  <button disabled={busy} aria-label="Delete chat" onClick={() => remove(c.id)}>
+                    {doomed === c.id ? "Sure?" : "×"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+          <details>
+            <summary>System prompt</summary>
+            <textarea
+              rows={6}
+              value={prompt}
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                localStorage.setItem("prompt", e.target.value);
+              }}
+            />
+          </details>
+        </div>
+        <div className="log" aria-live="polite">
+          {messages.map((m, i) => (
+            <p key={i} className={m.role}>{m.role === "user" ? "> " : ""}{m.content}</p>
+          ))}
+          {error && <p role="alert">{error}</p>}
+          <div ref={end} />
+        </div>
         <div className="input">
           <input
             autoFocus
@@ -196,19 +240,8 @@ export default function App() {
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && send()}
           />
-          <button onClick={busy ? () => abort.current?.abort() : send}>
-            {busy ? "Stop" : "Send"}
-          </button>
+          <button onClick={busy ? () => abort.current?.abort() : send}>{busy ? "Stop" : "Send"}</button>
         </div>
-      </section>
-
-      <aside className="log" aria-live="polite">
-        <header>STELLA terminal, v0.1.6</header>
-        {messages.map((m, i) => (
-          <p key={i} className={m.role}>{m.role === "user" ? "> " : ""}{m.content}</p>
-        ))}
-        {error && <p role="alert">{error}</p>}
-        <div ref={end} />
       </aside>
     </main>
   );

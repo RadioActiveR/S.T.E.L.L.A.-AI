@@ -6,7 +6,7 @@ export type CoreState = "idle" | "thinking" | "speaking" | "error";
 
 const LAYERS = 32;
 
-export type Pulse = { born: number; p: number };
+export type Pulse = { born: number; p: number; alts: number[] };
 
 const MOOD = {
   idle:     { color: "#ff8a1f", spin: 0.08, glow: 0.8, squeeze: 1.0,  pulse: 0 },
@@ -79,6 +79,38 @@ export default function Core({ state, weights, pulses }: Props) {
   const live = useRef({ ...MOOD.idle, color: new THREE.Color(MOOD.idle.color) });
   const target = useRef(new THREE.Color());
 
+  // Jagged branches for unsure words: one per alternative, longer if more likely
+  const splinter = useRef<THREE.LineSegments>(null);
+  const shards = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * 6 * 2 * 3), 3));
+    return g;
+  }, []);
+
+  function fork(now: number) {
+    const pulse = [...pulses.current].reverse().find((p) => p.p < 0.5);
+    const line = splinter.current;
+    if (!line) return;
+    line.visible = !!pulse;
+    if (!pulse) return;
+    const age = now - pulse.born;
+    const position = shards.getAttribute("position") as THREE.BufferAttribute;
+    let n = 0;
+    for (let branch = 0; branch < 3; branch++) {
+      const reach = Math.min(1, age * 3) * 2.5 * Math.sqrt(pulse.alts[branch] ?? 0);
+      const base = pulse.born * 7 + (branch * Math.PI * 2) / 3;
+      for (let step = 0; step < 6; step++) {
+        for (const k of [step, step + 1]) {
+          const r = 0.3 + (reach * k) / 6;
+          const a = base + (k % 2 ? 0.09 : -0.09);
+          position.setXYZ(n++, Math.cos(a) * r, Math.sin(a) * r, 0.1);
+        }
+      }
+    }
+    position.needsUpdate = true;
+    (line.material as THREE.LineBasicMaterial).opacity = Math.max(0, 1 - age);
+  }
+
   useFrame(({ clock }, delta) => {
     const goal = MOOD[state];
     const now = live.current;
@@ -94,6 +126,8 @@ export default function Core({ state, weights, pulses }: Props) {
 
     const clockNow = performance.now() / 1000;
     pulses.current = pulses.current.filter((p) => clockNow - p.born < 1);
+
+    fork(clockNow);
 
     lines.current.forEach((line, i) => {
       if (!line) return;
@@ -139,6 +173,9 @@ export default function Core({ state, weights, pulses }: Props) {
           />
         </lineSegments>
       ))}
+      <lineSegments ref={splinter} geometry={shards} frustumCulled={false}>
+        <lineBasicMaterial color="#9dffb0" transparent depthWrite={false} toneMapped={false} />
+      </lineSegments>
       <mesh ref={heart}>
         <torusKnotGeometry args={[0.22, 0.025, 120, 8, 2, 5]} />
         <meshBasicMaterial toneMapped={false} />

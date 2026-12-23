@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { running, type Loaded } from "./ollama";
 
 export function CodeRain() {
@@ -42,8 +43,8 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-export function Spark({ values }: { values: number[] }) {
-  const top = Math.max(1, ...values);
+export function Spark({ values, max }: { values: number[]; max?: number }) {
+  const top = max ?? Math.max(1, ...values);
   const points = values.map((v, i) => `${(i / 19) * 100},${30 - (v / top) * 28}`).join(" ");
   return (
     <svg className="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
@@ -62,4 +63,82 @@ export function useLoaded() {
     return () => clearInterval(timer);
   }, []);
   return loaded;
+}
+
+type Metrics = {
+  cpu: number; ram_used: number; ram_total: number; disk_used: number; disk_total: number;
+  down: number; up: number; uptime: number; gpu: number[] | null;
+};
+
+const gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
+const rate = (bytes: number) =>
+  bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB/s` : `${Math.round(bytes / 1e3)} KB/s`;
+
+function Gauge({ label, value, history }: { label: string; value: string; history?: number[] }) {
+  return (
+    <div className="gauge">
+      <span>{label}</span>
+      <b>{value}</b>
+      {history && <Spark values={history} max={100} />}
+    </div>
+  );
+}
+
+export function SystemPanels() {
+  const [now, setNow] = useState<Metrics | null>(null);
+  const [past, setPast] = useState<Metrics[]>([]);
+  const [battery, setBattery] = useState("unavailable");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let timer = 0;
+    let stopped = false;
+    async function poll() {
+      try {
+        const m = await invoke<Metrics>("metrics");
+        setNow(m);
+        setPast((list) => [...list, m].slice(-20));
+        setError("");
+      } catch (e) {
+        setError(String(e));
+      }
+      const power = await (navigator as any).getBattery?.();
+      if (power) setBattery(`${Math.round(power.level * 100)}%${power.charging ? ", charging" : ""}`);
+      if (!stopped) timer = window.setTimeout(poll, 2000);
+    }
+    poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  if (!now) return <Panel title="System diagnostics">{error || "Scanning"}</Panel>;
+  return (
+    <>
+      <Panel title="System diagnostics">
+        <Gauge label="CPU" value={`${now.cpu.toFixed(0)}%`} history={past.map((m) => m.cpu)} />
+        <Gauge label="RAM" value={`${gb(now.ram_used)} of ${gb(now.ram_total)} GB`}
+          history={past.map((m) => (m.ram_used / m.ram_total) * 100)} />
+      </Panel>
+      <Panel title="Graphics">
+        {now.gpu ? (
+          <>
+            <Gauge label="GPU" value={`${now.gpu[0]}%`} history={past.map((m) => m.gpu?.[0] ?? 0)} />
+            <Gauge label="VRAM" value={`${(now.gpu[1] / 1024).toFixed(1)} of ${(now.gpu[2] / 1024).toFixed(1)} GB`} />
+            <Gauge label="Temp" value={`${now.gpu[3]} °C`} />
+          </>
+        ) : (
+          "No NVIDIA reading"
+        )}
+      </Panel>
+      <Panel title="Storage, network, power">
+        <Gauge label="Disks" value={`${gb(now.disk_used)} of ${gb(now.disk_total)} GB`} />
+        <Gauge label="Down" value={rate(now.down)} />
+        <Gauge label="Up" value={rate(now.up)} />
+        <Gauge label="Battery" value={battery} />
+        <Gauge label="Uptime" value={`${Math.floor(now.uptime / 3600)} h ${Math.floor(now.uptime / 60) % 60} min`} />
+      </Panel>
+    </>
+  );
 }
