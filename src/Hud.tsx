@@ -102,7 +102,7 @@ function Graphics({ gpu, past }: { gpu: NonNullable<Metrics["gpu"]>; past: Metri
   );
 }
 
-export function SystemPanels({ onReading }: { onReading: (m: Metrics) => void }) {
+export function SystemPanels({ onReading, refresh }: { onReading: (m: Metrics) => void; refresh: number }) {
   const [now, setNow] = useState<Metrics | null>(null);
   const [past, setPast] = useState<Metrics[]>([]);
   const [battery, setBattery] = useState("unavailable");
@@ -123,14 +123,14 @@ export function SystemPanels({ onReading }: { onReading: (m: Metrics) => void })
       }
       const power = await (navigator as any).getBattery?.();
       if (power) setBattery(`${Math.round(power.level * 100)}%${power.charging ? ", charging" : ""}`);
-      if (!stopped) timer = window.setTimeout(poll, 500);
+      if (!stopped) timer = window.setTimeout(poll, refresh);
     }
     poll();
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [refresh]);
 
   if (!now) return <Panel title="System diagnostics">{error || "Scanning"}</Panel>;
   return (

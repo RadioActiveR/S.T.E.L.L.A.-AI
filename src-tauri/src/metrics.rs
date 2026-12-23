@@ -1,5 +1,5 @@
 use std::{os::windows::process::CommandExt, process::Command, sync::Mutex, time::Instant};
-use sysinfo::{Disks, Networks, System};
+use sysinfo::{CpuRefreshKind, Disks, Networks, System};
 
 pub struct Monitor(Mutex<(System, Networks, Instant)>);
 
@@ -49,8 +49,7 @@ pub async fn metrics(monitor: tauri::State<'_, Monitor>) -> Result<Metrics, Stri
     let gpu = gpu();
     let mut guard = monitor.0.lock().map_err(|e| e.to_string())?;
     let (system, networks, last) = &mut *guard;
-    system.refresh_cpu_usage();
-    system.refresh_cpu_frequency();
+    system.refresh_cpu_specifics(CpuRefreshKind::nothing().with_cpu_usage().with_frequency());
     system.refresh_memory();
     networks.refresh(true);
     let seconds = last.elapsed().as_secs_f64().max(0.1);

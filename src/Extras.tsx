@@ -6,6 +6,7 @@ import type { Chat } from "./history";
 export const HELP = `/new    start a new chat
 /chats  open saved chats
 /export save this chat to Downloads
+/settings open settings
 /focus  show only the core (Esc to leave)
 /help   show this list`;
 
@@ -62,6 +63,48 @@ export function Drawer({ chats, current, busy, doomed, onOpen, onDelete, onExpor
         ))}
       </ul>
       {!found.length && <p>No chats found</p>}
+    </div>
+  );
+}
+
+export const DEFAULTS = {
+  prompt: "You are STELLA, a helpful, concise assistant.",
+  refresh: 500,
+  width: 380,
+};
+export type Settings = typeof DEFAULTS;
+
+export function loadSettings(): Settings {
+  try {
+    const old = localStorage.getItem("prompt"); // from earlier versions
+    const saved = JSON.parse(localStorage.getItem("settings") ?? "{}");
+    return { ...DEFAULTS, ...(old === null ? {} : { prompt: old }), ...saved };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+export function SettingsMenu({ settings, onChange, onClose }: {
+  settings: Settings; onChange: (s: Settings) => void; onClose: () => void;
+}) {
+  return (
+    <div className="modal" role="dialog" aria-label="Settings">
+      <div>
+        <header>Settings <IconButton icon="close" label="Close" onClick={onClose} /></header>
+        <label>
+          System prompt
+          <textarea rows={8} value={settings.prompt} onChange={(e) => onChange({ ...settings, prompt: e.target.value })} />
+        </label>
+        <label>
+          System info refresh
+          <select value={settings.refresh} onChange={(e) => onChange({ ...settings, refresh: Number(e.target.value) })}>
+            <option value={500}>0.5 seconds</option>
+            <option value={1000}>1 second</option>
+            <option value={2000}>2 seconds</option>
+          </select>
+        </label>
+        <button onClick={() => onChange(DEFAULTS)}>Return to defaults</button>
+      </div>
     </div>
   );
 }

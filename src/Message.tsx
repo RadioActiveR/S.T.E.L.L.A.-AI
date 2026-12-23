@@ -8,6 +8,7 @@ const PATHS = {
   minimize: "M5 18h14",
   close: "M6 6l12 12M18 6 6 18",
   download: "M12 4v11M7 11l5 5 5-5M5 20h14",
+  settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6",
   focus: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
 };
 

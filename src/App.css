@@ -156,3 +156,28 @@ button.icon:hover { border-color: var(--line); }
 .focus > aside { display: none; }
 .leave { position: fixed; z-index: 3; top: 24px; right: 40px; }
 @media (prefers-reduced-motion: reduce) { .loader, .alert > svg { animation: none; } }
+
+/* Four columns always exist, so their widths can animate */
+.hud, .hud.closed, .hud.focus {
+  --l: 260px; --r: 250px; --c: var(--chat);
+  grid-template-columns: var(--l) minmax(0, 1fr) var(--r) var(--c);
+  transition: grid-template-columns 0.5s ease;
+}
+.hud.closed { --c: 0px; }
+.hud.focus { --l: 0px; --r: 0px; --c: 0px; }
+.hud.dragging { transition: none; user-select: none; }
+@media (max-width: 1200px) { .hud, .hud.closed { --l: 200px; --r: 190px; --c: min(var(--chat), 300px); } .hud.closed { --c: 0px; } }
+.hud > aside { overflow-x: hidden; transition: opacity 0.4s, visibility 0.5s, padding 0.5s, margin 0.5s; }
+.focus > aside { display: block; }
+.focus > aside, .closed > .chat { visibility: hidden; opacity: 0; padding: 0; margin: 0; border-width: 0; }
+.focus > .chat { display: flex; }
+.left > * { min-width: 172px; }
+.right > * { min-width: 162px; }
+.grip { position: absolute; top: 0; bottom: 0; left: 0; width: 7px; cursor: ew-resize; touch-action: none; }
+.grip:hover, .grip:focus-visible, .dragging .grip { background: var(--line); }
+.modal { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(0, 0, 0, 0.65); }
+.modal > div { display: grid; gap: 14px; width: min(520px, 92vw); padding: 18px; background: #0e0e04; border: 1px solid var(--line); }
+.modal header { display: flex; justify-content: space-between; align-items: center; color: var(--yellow); }
+.modal label { display: grid; gap: 6px; }
+select { padding: 6px; font: inherit; color: inherit; background: #050703; border: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) { .hud, .hud > aside { transition: none; } }

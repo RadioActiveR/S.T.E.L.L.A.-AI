@@ -7,10 +7,8 @@ import { chat, modelPath, preload, MODEL, type Message, type Stats, type Odds } 
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import Reply, { IconButton, Time } from "./Message";
-import { Alerts, Drawer, exportChat, HELP } from "./Extras";
+import { Alerts, Drawer, exportChat, loadSettings, SettingsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
 import "./App.css";
-
-const DEFAULT_PROMPT = "You are STELLA, a helpful, concise assistant.";
 
 export default function App() {
   const [state, setState] = useState<CoreState>("idle");
@@ -20,7 +18,9 @@ export default function App() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
   const [open, setOpen] = useState(true);
-  const [prompt, setPrompt] = useState(() => localStorage.getItem("prompt") ?? DEFAULT_PROMPT);
+  const [settings, setSettings] = useState(loadSettings);
+  const [menu, setMenu] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [doomed, setDoomed] = useState(0);
   const [weights, setWeights] = useState<number[][]>([]);
   const [rings, setRings] = useState("loading");
@@ -101,10 +101,19 @@ export default function App() {
     setDraft("");
     if (name === "/new") show(Date.now(), []);
     else if (name === "/chats") setDrawer(true);
+    else if (name === "/settings") setMenu(true);
     else if (name === "/focus") setFocus(true);
     else if (name === "/export") download(chats.find((c) => c.id === chatId.current));
     else setNotice(HELP);
   }
+
+  function change(next: Settings) {
+    setSettings(next);
+    localStorage.setItem("settings", JSON.stringify(next));
+  }
+
+  const resize = (width: number) =>
+    change({ ...settings, width: Math.round(Math.max(300, Math.min(width, innerWidth * 0.45))) });
 
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
@@ -151,7 +160,7 @@ export default function App() {
 
     try {
       const result = await chat(
-        [{ role: "system", content: prompt }, ...history],
+        [{ role: "system", content: settings.prompt }, ...history],
         (token, odds) => {
           reply += token;
           answered ||= Date.now();
@@ -183,7 +192,11 @@ export default function App() {
   }
 
   return (
-    <main className={focus ? "hud focus" : open ? "hud" : "hud closed"}>
+    <main
+      className={`hud${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
+      style={{ "--chat": `${settings.width}px` } as React.CSSProperties}
+    >
+      {menu && <SettingsMenu settings={settings} onChange={change} onClose={() => setMenu(false)} />}
       <Alerts problems={problems} />
       {focus && (
         <div className="leave"><IconButton icon="close" label="Leave focus mode" onClick={() => setFocus(false)} /></div>
@@ -207,8 +220,9 @@ export default function App() {
 
       <aside className="left">
         <h1>S.T.E.L.L.A.</h1>
+        <button className="chats" disabled={busy} onClick={() => { show(Date.now(), []); setOpen(true); }}>New chat</button>
         <button className="chats" onClick={() => setDrawer(true)}>Saved chats ({chats.length})</button>
-        <SystemPanels onReading={setReading} />
+        <SystemPanels onReading={setReading} refresh={settings.refresh} />
       </aside>
 
       <section className="centre">
@@ -225,6 +239,7 @@ export default function App() {
       <aside className="right">
         <div className="crown">
           <div className="restore">
+            <IconButton icon="settings" label="Settings" onClick={() => setMenu(true)} />
             <IconButton icon="focus" label="Focus mode" onClick={() => setFocus(true)} />
             {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
           </div>
@@ -260,26 +275,23 @@ export default function App() {
         )}
       </aside>
 
-      {/* Hidden rather than removed, so a half-typed message survives */}
-      <aside className="chat" hidden={!open}>
+      {/* Collapsed rather than removed, so a half-typed message survives */}
+      <aside className="chat">
+        <div
+          className="grip" role="separator" tabIndex={0} aria-label="Resize chat" aria-orientation="vertical"
+          onDoubleClick={() => resize(DEFAULTS.width)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") resize(settings.width + 20);
+            if (e.key === "ArrowRight") resize(settings.width - 20);
+          }}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragging(true); }}
+          onPointerMove={(e) => dragging && resize(innerWidth - e.clientX - 34)}
+          onLostPointerCapture={() => setDragging(false)}
+        />
         <header>
-          STELLA terminal, v0.1.11
+          STELLA terminal, v0.1.12
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
-        <div className="tools">
-          <button disabled={busy} onClick={() => show(Date.now(), [])}>New chat</button>
-          <details>
-            <summary>System prompt</summary>
-            <textarea
-              rows={6}
-              value={prompt}
-              onChange={(e) => {
-                setPrompt(e.target.value);
-                localStorage.setItem("prompt", e.target.value);
-              }}
-            />
-          </details>
-        </div>
         <div className="log" aria-live="polite">
           {messages.map((m, i) =>
             m.role === "user" ? (
