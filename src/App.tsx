@@ -20,7 +20,9 @@ export default function App() {
   const end = useRef<HTMLDivElement>(null);
   const busy = state === "thinking" || state === "speaking";
 
-  useEffect(() => end.current?.scrollIntoView(), [messages]);
+  useEffect(() => {
+    end.current?.scrollIntoView();
+  }, [messages]);
 
   async function send() {
     const text = draft.trim();
