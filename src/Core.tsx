@@ -6,15 +6,17 @@ export type CoreState = "idle" | "thinking" | "speaking" | "error";
 
 const LAYERS = 32;
 
+export type Pulse = { born: number; p: number };
+
 const MOOD = {
   idle:     { color: "#ff8a1f", spin: 0.08, glow: 0.8, squeeze: 1.0,  pulse: 0 },
   thinking: { color: "#ffb02e", spin: 0.6,  glow: 1.1, squeeze: 0.86, pulse: 0.2 },
-  speaking: { color: "#ffc247", spin: 0.22, glow: 1.0, squeeze: 1.03, pulse: 1 },
+  speaking: { color: "#ffc247", spin: 0.22, glow: 1.0, squeeze: 1.03, pulse: 0 },
   error:    { color: "#ff2a1a", spin: 0.02, glow: 0.9, squeeze: 1.0,  pulse: 0 },
 };
 
-// Broken arcs plus short radial ticks. Random for now, real tensor data later.
-function makeRing(radius: number) {
+// Ticks show real weight values when loaded. The broken arcs are decoration.
+function makeRing(radius: number, values?: number[]) {
   const points: number[] = [];
   const at = (a: number, r: number, z: number) =>
     points.push(Math.cos(a) * r, Math.sin(a) * r, z);
@@ -29,7 +31,7 @@ function makeRing(radius: number) {
       at(angle + (length * (i + 1)) / steps, radius, z);
     }
     for (let t = 0; t < length; t += 0.04) {
-      if (Math.random() > 0.65) {
+      if (!values && Math.random() > 0.65) {
         at(angle + t, radius, z);
         at(angle + t, radius + Math.random() * 0.14, z);
       }
@@ -37,15 +39,36 @@ function makeRing(radius: number) {
     angle += length + Math.random() * 0.3;
   }
 
+  values?.forEach((v, j) => {
+    const a = (j / values.length) * Math.PI * 2;
+    at(a, radius, 0);
+    at(a, radius + 0.008 + v * 0.13, 0);
+  });
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
   return geometry;
 }
 
-export default function Core({ state }: { state: CoreState }) {
+type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] } };
+const UNSURE = new THREE.Color("#6dff8b");
+
+export default function Core({ state, weights, pulses }: Props) {
   const rings = useMemo(
-    () => Array.from({ length: LAYERS }, (_, i) => makeRing(0.55 + i * 0.062)),
-    []
+    () => {
+      // Scale across all layers so they can be compared
+      const all = weights.flat().sort((a, b) => a - b);
+      const low = all[Math.floor(all.length * 0.02)];
+      const range = all[Math.floor(all.length * 0.98)] - low || 1;
+      const count = weights.length || LAYERS;
+      return Array.from({ length: count }, (_, i) =>
+        makeRing(
+          0.55 + (i * 1.92) / Math.max(1, count - 1),
+          weights[i]?.map((v) => Math.min(1, Math.max(0, (v - low) / range)))
+        )
+      );
+    },
+    [weights]
   );
   // Keeps the whole core inside its space at any window size
   const viewport = useThree((s) => s.viewport);
@@ -69,13 +92,25 @@ export default function Core({ state }: { state: CoreState }) {
     const t = clock.elapsedTime;
     const flicker = state === "error" && Math.sin(t * 22) > 0 ? 0.35 : 1;
 
+    const clockNow = performance.now() / 1000;
+    pulses.current = pulses.current.filter((p) => clockNow - p.born < 1);
+
     lines.current.forEach((line, i) => {
       if (!line) return;
       line.rotation.z += delta * now.spin * (i % 2 ? 1 : -0.6) * (1 + (i % 5) * 0.2);
       // A wave travelling from the centre outward, layer by layer
       const wave = Math.pow(Math.max(0, Math.sin(t * 6 - i * 0.35)), 6) * now.pulse;
       const material = line.material as THREE.LineBasicMaterial;
-      material.color.copy(now.color).multiplyScalar((now.glow + wave * 2.2) * flicker);
+      // One pulse per token travels outward. Unsure tokens turn green.
+      let hit = 0;
+      let doubt = 0;
+      for (const p of pulses.current) {
+        const near = Math.exp(-(((clockNow - p.born) * 45 - i) ** 2) / 3);
+        hit += near * (0.5 + p.p);
+        doubt = Math.max(doubt, near * (1 - p.p));
+      }
+      material.color.copy(now.color).lerp(UNSURE, Math.min(1, doubt * 1.6));
+      material.color.multiplyScalar((now.glow + wave * 2.2 + Math.min(hit, 2) * 1.6) * flicker);
     });
 
     if (group.current) {

@@ -1,3 +1,5 @@
+mod weights;
+
 use std::net::TcpStream;
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command};
@@ -23,6 +25,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![weights::layer_weights])
         .manage(Server(Mutex::new(child)))
         .build(tauri::generate_context!())
         .expect("error while building STELLA")

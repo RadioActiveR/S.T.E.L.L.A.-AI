@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
-import Core, { CoreState } from "./Core";
-import { chat, Message, MODEL, Stats } from "./ollama";
+import { invoke } from "@tauri-apps/api/core";
+import Core, { type CoreState, type Pulse } from "./Core";
+import { chat, modelPath, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import "./App.css";
 
@@ -20,6 +21,10 @@ export default function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [open, setOpen] = useState(true);
   const [doomed, setDoomed] = useState(0);
+  const [weights, setWeights] = useState<number[][]>([]);
+  const [rings, setRings] = useState("loading");
+  const [doubt, setDoubt] = useState<Odds | null>(null);
+  const pulses = useRef<Pulse[]>([]);
   const chatId = useRef(Date.now());
   const abort = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -32,6 +37,22 @@ export default function App() {
   const refresh = () => listChats().then(setChats);
   useEffect(() => {
     refresh();
+  }, []);
+
+  useEffect(() => {
+    // Retries while Ollama is still starting
+    async function load(tries: number) {
+      try {
+        const layers = await invoke<number[][]>("layer_weights", { path: await modelPath() });
+        if (!layers.length) throw new Error("No layer weights found");
+        setWeights(layers);
+        setRings(`${layers.length} real layers`);
+      } catch (e) {
+        if (tries > 0) setTimeout(() => load(tries - 1), 1500);
+        else setRings(`placeholder (${e})`);
+      }
+    }
+    load(5);
   }, []);
 
   async function save(list: Message[]) {
@@ -70,8 +91,13 @@ export default function App() {
     try {
       const result = await chat(
         [SYSTEM, ...history],
-        (token) => {
+        (token, odds) => {
           reply += token;
+          for (const o of odds) {
+            const p = Math.exp(o.logprob);
+            pulses.current.push({ born: performance.now() / 1000, p });
+            if (p < 0.5) setDoubt(o);
+          }
           setState("speaking");
           setMessages([...history, { role: "assistant", content: reply }]);
         },
@@ -100,6 +126,17 @@ export default function App() {
             <h1>S.T.E.L.L.A.</h1>
             <dl>
               <dt>Status</dt><dd>{state}</dd>
+              <dt>Rings</dt><dd>{rings}</dd>
+              {doubt && (
+                <>
+                  <dt>Last unsure choice</dt>
+                  {doubt.top_logprobs?.map((t) => (
+                    <dd key={t.token}>
+                      {JSON.stringify(t.token)} {Math.round(Math.exp(t.logprob) * 100)}%
+                    </dd>
+                  ))}
+                </>
+              )}
               <dt>Model</dt><dd>{MODEL}</dd>
               <dt>Tokens per second</dt><dd>{stats ? stats.speed.toFixed(1) : "none yet"}</dd>
               <dt>Tokens in context</dt><dd>{stats ? stats.context : "none yet"}</dd>
@@ -122,7 +159,7 @@ export default function App() {
       <section className="centre">
         <div className="stage">
           <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={[1, 1.5]}>
-            <Core state={state} />
+            <Core state={state} weights={weights} pulses={pulses} />
             <EffectComposer>
               <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
             </EffectComposer>

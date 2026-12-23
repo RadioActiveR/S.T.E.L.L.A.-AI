@@ -3,15 +3,27 @@ export const MODEL = "mannix/llama3.1-8b-lexi";
 export type Message = { role: "system" | "user" | "assistant"; content: string };
 export type Stats = { speed: number; context: number };
 
+export type Odds = { token: string; logprob: number; top_logprobs?: { token: string; logprob: number }[] };
+
+export async function modelPath(): Promise<string> {
+  const response = await fetch("http://localhost:11434/api/show", {
+    method: "POST",
+    body: JSON.stringify({ model: MODEL }),
+  });
+  const path = (await response.json()).modelfile?.match(/^FROM (.+)$/m)?.[1];
+  if (!path) throw new Error("Model file not found");
+  return path.trim();
+}
+
 // Streams a reply, calling onToken for each piece of text
 export async function chat(
   messages: Message[],
-  onToken: (text: string) => void,
+  onToken: (text: string, odds: Odds[]) => void,
   signal: AbortSignal
 ): Promise<Stats | null> {
   const response = await fetch("http://localhost:11434/api/chat", {
     method: "POST",
-    body: JSON.stringify({ model: MODEL, messages, stream: true }),
+    body: JSON.stringify({ model: MODEL, messages, stream: true, logprobs: true, top_logprobs: 3 }),
     signal,
   });
   if (!response.ok || !response.body) throw new Error(await response.text());
@@ -31,7 +43,7 @@ export async function chat(
       if (!line.trim()) continue;
       const data = JSON.parse(line);
       if (data.error) throw new Error(data.error);
-      if (data.message?.content) onToken(data.message.content);
+      if (data.message?.content) onToken(data.message.content, data.logprobs ?? []);
       if (data.done) {
         stats = {
           speed: data.eval_count / (data.eval_duration / 1e9),
