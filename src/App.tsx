@@ -1,32 +1,99 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import Core, { CoreState } from "./Core";
+import { chat, Message, MODEL, Stats } from "./ollama";
 import "./App.css";
 
-const STATES: CoreState[] = ["idle", "thinking", "speaking", "error"];
+const SYSTEM: Message = {
+  role: "system",
+  content: "You are STELLA, a helpful, concise assistant.",
+};
 
 export default function App() {
   const [state, setState] = useState<CoreState>("idle");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const [stats, setStats] = useState<Stats | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const busy = state === "thinking" || state === "speaking";
+
+  useEffect(() => end.current?.scrollIntoView(), [messages]);
+
+  async function send() {
+    const text = draft.trim();
+    if (!text || busy) return;
+    const history: Message[] = [...messages, { role: "user", content: text }];
+    let reply = "";
+    setMessages(history);
+    setDraft("");
+    setError("");
+    setState("thinking");
+    abort.current = new AbortController();
+
+    try {
+      const result = await chat(
+        [SYSTEM, ...history],
+        (token) => {
+          reply += token;
+          setState("speaking");
+          setMessages([...history, { role: "assistant", content: reply }]);
+        },
+        abort.current.signal
+      );
+      setStats(result);
+      setState("idle");
+    } catch (e) {
+      if (abort.current.signal.aborted) return setState("idle");
+      setError(`Couldn't get a reply. Check that Ollama is open. (${e})`);
+      setState("error");
+    }
+  }
 
   return (
     <main className="hud">
-      <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={[1, 1.5]}>
-        <Core state={state} />
-        <EffectComposer>
-          <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
-        </EffectComposer>
-      </Canvas>
+      <aside>
+        <h1>S.T.E.L.L.A.</h1>
+        <dl>
+          <dt>Status</dt><dd>{state}</dd>
+          <dt>Model</dt><dd>{MODEL}</dd>
+          <dt>Tokens per second</dt><dd>{stats ? stats.speed.toFixed(1) : "none yet"}</dd>
+          <dt>Tokens in context</dt><dd>{stats ? stats.context : "none yet"}</dd>
+        </dl>
+      </aside>
 
-      <h1>S.T.E.L.L.A.</h1>
-
-      <nav aria-label="Test core states">
-        {STATES.map((s) => (
-          <button key={s} aria-pressed={s === state} onClick={() => setState(s)}>
-            {s}
+      <section className="centre">
+        <div className="stage">
+          <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={[1, 1.5]}>
+            <Core state={state} />
+            <EffectComposer>
+              <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
+            </EffectComposer>
+          </Canvas>
+        </div>
+        <div className="input">
+          <input
+            autoFocus
+            value={draft}
+            placeholder="Message STELLA"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && send()}
+          />
+          <button onClick={busy ? () => abort.current?.abort() : send}>
+            {busy ? "Stop" : "Send"}
           </button>
+        </div>
+      </section>
+
+      <aside className="log" aria-live="polite">
+        {messages.map((m, i) => (
+          <p key={i} className={m.role}>{m.content}</p>
         ))}
-      </nav>
+        {error && <p role="alert">{error}</p>}
+        <div ref={end} />
+      </aside>
     </main>
   );
 }

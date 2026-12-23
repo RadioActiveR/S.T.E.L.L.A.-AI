@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
 export type CoreState = "idle" | "thinking" | "speaking" | "error";
@@ -47,6 +47,9 @@ export default function Core({ state }: { state: CoreState }) {
     () => Array.from({ length: LAYERS }, (_, i) => makeRing(0.55 + i * 0.062)),
     []
   );
+  // Keeps the whole core inside its space at any window size
+  const viewport = useThree((s) => s.viewport);
+  const fit = Math.min(viewport.width, viewport.height) / 6.5;
   const group = useRef<THREE.Group>(null);
   const lines = useRef<(THREE.LineSegments | null)[]>([]);
   const heart = useRef<THREE.Mesh>(null);
@@ -76,7 +79,7 @@ export default function Core({ state }: { state: CoreState }) {
     });
 
     if (group.current) {
-      group.current.scale.setScalar(now.squeeze + Math.sin(t * 1.2) * 0.012);
+      group.current.scale.setScalar((now.squeeze + Math.sin(t * 1.2) * 0.012) * fit);
       group.current.rotation.x = -0.35 + Math.sin(t * 0.3) * 0.08;
       group.current.rotation.y = Math.sin(t * 0.2) * 0.2;
     }
