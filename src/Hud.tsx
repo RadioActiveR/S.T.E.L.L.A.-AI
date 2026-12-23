@@ -112,6 +112,7 @@ export function SystemPanels({ onReading, refresh }: { onReading: (m: Metrics) =
     let timer = 0;
     let stopped = false;
     async function poll() {
+      const began = performance.now();
       try {
         const m = await invoke<Metrics>("metrics");
         setNow(m);
@@ -123,7 +124,7 @@ export function SystemPanels({ onReading, refresh }: { onReading: (m: Metrics) =
       }
       const power = await (navigator as any).getBattery?.();
       if (power) setBattery(`${Math.round(power.level * 100)}%${power.charging ? ", charging" : ""}`);
-      if (!stopped) timer = window.setTimeout(poll, refresh);
+      if (!stopped) timer = window.setTimeout(poll, Math.max(0, refresh - (performance.now() - began)));
     }
     poll();
     return () => {

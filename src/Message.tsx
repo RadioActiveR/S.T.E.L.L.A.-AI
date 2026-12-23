@@ -9,7 +9,10 @@ const PATHS = {
   close: "M6 6l12 12M18 6 6 18",
   download: "M12 4v11M7 11l5 5 5-5M5 20h14",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6",
-  focus: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  focus: "M2 12c5-9 15-9 20 0-5 9-15 9-20 0M12 9a3 3 0 1 0 .1 0",
+  fullscreen: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  windowed: "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5",
+  power: "M12 3v9M7 6a8 8 0 1 0 10 0",
 };
 
 export function IconButton({ icon, label, onClick }: { icon: keyof typeof PATHS; label: string; onClick: () => void }) {

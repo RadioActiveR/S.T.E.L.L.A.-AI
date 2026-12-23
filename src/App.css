@@ -181,3 +181,24 @@ button.icon:hover { border-color: var(--line); }
 .modal label { display: grid; gap: 6px; }
 select { padding: 6px; font: inherit; color: inherit; background: #050703; border: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .hud, .hud > aside { transition: none; } }
+
+.space { position: fixed; inset: 0; pointer-events: none; }
+button { transition: scale 0.1s, filter 0.1s; }
+button:active:not(:disabled) { scale: 0.93; filter: grayscale(0.8) brightness(0.7); }
+
+.modal, .drawer { visibility: hidden; opacity: 0; transition: opacity 0.25s, visibility 0.25s, translate 0.3s ease; }
+.drawer { translate: -40px; }
+.modal > div { transition: scale 0.3s cubic-bezier(0.2, 1.4, 0.4, 1); scale: 0.92; }
+.modal.shown, .drawer.shown { visibility: visible; opacity: 1; translate: 0; }
+.modal.shown > div { scale: 1; }
+
+.boot { transition: opacity 0.5s, visibility 0.5s; }
+.boot.gone { opacity: 0; visibility: hidden; }
+.booting > aside { opacity: 0; }
+/* Panels arrive after the rings, with a small overshoot */
+.awake > .left { animation: from-left 0.7s cubic-bezier(0.2, 1.35, 0.4, 1) 2.1s backwards; }
+.awake > .right { animation: from-right 0.7s cubic-bezier(0.2, 1.35, 0.4, 1) 2.3s backwards; }
+.awake > .chat { animation: from-right 0.7s cubic-bezier(0.2, 1.35, 0.4, 1) 2.5s backwards; }
+@keyframes from-left { from { translate: -60px; opacity: 0; } }
+@keyframes from-right { from { translate: 60px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .awake > aside { animation: none; } .modal, .drawer, .modal > div, .boot { transition: none; } }

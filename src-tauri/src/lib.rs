@@ -30,6 +30,19 @@ fn export_chat(app: tauri::AppHandle, name: String, text: String) -> Result<Stri
     Ok(file.display().to_string())
 }
 
+#[tauri::command]
+fn toggle_fullscreen(window: tauri::WebviewWindow) -> tauri::Result<bool> {
+    let full = !window.is_fullscreen()?;
+    window.set_fullscreen(full)?;
+    Ok(full)
+}
+
+// Runs the same cleanup as closing the window
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let running = TcpStream::connect("127.0.0.1:11434").is_ok();
@@ -37,7 +50,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics, export_chat])
+        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics, export_chat, toggle_fullscreen, quit])
         .manage(metrics::Monitor::new())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {

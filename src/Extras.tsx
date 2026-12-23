@@ -39,18 +39,18 @@ export function Alerts({ problems }: { problems: { id: string; text: string }[] 
 type Props = {
   chats: Chat[]; current: number; busy: boolean; doomed: number;
   onOpen: (chat: Chat) => void; onDelete: (id: number) => void;
-  onExport: (chat: Chat) => void; onClose: () => void;
+  onExport: (chat: Chat) => void; onClose: () => void; shown: boolean;
 };
 
-export function Drawer({ chats, current, busy, doomed, onOpen, onDelete, onExport, onClose }: Props) {
+export function Drawer({ chats, current, busy, doomed, onOpen, onDelete, onExport, onClose, shown }: Props) {
   const [query, setQuery] = useState("");
   const wanted = query.toLowerCase();
   const found = chats.filter((c) => c.messages.some((m) => m.content.toLowerCase().includes(wanted)));
 
   return (
-    <div className="drawer">
+    <div className={shown ? "drawer shown" : "drawer"}>
       <header>Saved chats <IconButton icon="close" label="Close" onClick={onClose} /></header>
-      <input autoFocus placeholder="Search chats" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input placeholder="Search chats" value={query} onChange={(e) => setQuery(e.target.value)} />
       <ul>
         {found.map((c) => (
           <li key={c.id} className={c.id === current ? "current" : ""}>
@@ -84,11 +84,12 @@ export function loadSettings(): Settings {
   }
 }
 
-export function SettingsMenu({ settings, onChange, onClose }: {
+export function SettingsMenu({ settings, onChange, onClose, shown }: {
+  shown: boolean;
   settings: Settings; onChange: (s: Settings) => void; onClose: () => void;
 }) {
   return (
-    <div className="modal" role="dialog" aria-label="Settings">
+    <div className={shown ? "modal shown" : "modal"} role="dialog" aria-label="Settings">
       <div>
         <header>Settings <IconButton icon="close" label="Close" onClick={onClose} /></header>
         <label>
@@ -97,11 +98,9 @@ export function SettingsMenu({ settings, onChange, onClose }: {
         </label>
         <label>
           System info refresh
-          <select value={settings.refresh} onChange={(e) => onChange({ ...settings, refresh: Number(e.target.value) })}>
-            <option value={500}>0.5 seconds</option>
-            <option value={1000}>1 second</option>
-            <option value={2000}>2 seconds</option>
-          </select>
+          <input type="range" min={200} max={2000} step={100} value={settings.refresh}
+            onChange={(e) => onChange({ ...settings, refresh: Number(e.target.value) })} />
+          <span>{(settings.refresh / 1000).toFixed(1)} seconds</span>
         </label>
         <button onClick={() => onChange(DEFAULTS)}>Return to defaults</button>
       </div>

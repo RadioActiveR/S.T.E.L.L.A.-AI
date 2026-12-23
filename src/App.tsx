@@ -21,6 +21,10 @@ export default function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [menu, setMenu] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [full, setFull] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const toggleFull = () => invoke<boolean>("toggle_fullscreen").then(setFull);
   const [doomed, setDoomed] = useState(0);
   const [weights, setWeights] = useState<number[][]>([]);
   const [rings, setRings] = useState("loading");
@@ -73,7 +77,13 @@ export default function App() {
   }, [rings]);
 
   useEffect(() => {
-    const leave = (e: KeyboardEvent) => e.key === "Escape" && setFocus(false);
+    const leave = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFocus(false);
+      if (e.key === "F11") {
+        e.preventDefault();
+        toggleFull();
+      }
+    };
     addEventListener("keydown", leave);
     return () => removeEventListener("keydown", leave);
   }, []);
@@ -193,29 +203,33 @@ export default function App() {
 
   return (
     <main
-      className={`hud${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
+      className={`hud ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
       style={{ "--chat": `${settings.width}px` } as React.CSSProperties}
     >
-      {menu && <SettingsMenu settings={settings} onChange={change} onClose={() => setMenu(false)} />}
+      <SettingsMenu shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
+      <div className="space">
+        <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
+          <Core state={state} weights={weights} pulses={pulses} stage={stage} awake={!boot} />
+          <EffectComposer>
+            <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
+          </EffectComposer>
+        </Canvas>
+      </div>
       <Alerts problems={problems} />
       {focus && (
         <div className="leave"><IconButton icon="close" label="Leave focus mode" onClick={() => setFocus(false)} /></div>
       )}
-      {drawer && (
-        <Drawer chats={chats} current={chatId.current} busy={busy} doomed={doomed}
+        <Drawer shown={drawer} chats={chats} current={chatId.current} busy={busy} doomed={doomed}
           onOpen={(c) => { show(c.id, c.messages); setOpen(true); setDrawer(false); }}
           onDelete={remove} onExport={download} onClose={() => setDrawer(false)} />
-      )}
       <CodeRain />
-      {boot && (
-        <div className="boot" role="status">
+      <div className={boot ? "boot" : "boot gone"} role="status">
           <h2>STELLA boot sequence</h2>
           <div className="loader" aria-hidden="true" />
           <p>Reading layer weights: {rings}</p>
           <p>{rings === "loading" ? "Waiting for Ollama" : boot}</p>
           <button onClick={() => setBoot("")}>Skip</button>
         </div>
-      )}
       <div className="visor" aria-hidden="true" />
 
       <aside className="left">
@@ -226,19 +240,18 @@ export default function App() {
       </aside>
 
       <section className="centre">
-        <div className="stage">
-          <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={[1, 1.5]}>
-            <Core state={state} weights={weights} pulses={pulses} />
-            <EffectComposer>
-              <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
-            </EffectComposer>
-          </Canvas>
-        </div>
+        <div className="stage" ref={stage} />
       </section>
 
       <aside className="right">
         <div className="crown">
           <div className="restore">
+            {leaving ? (
+              <button className="small" autoFocus onBlur={() => setLeaving(false)} onClick={() => invoke("quit")}>Exit?</button>
+            ) : (
+              <IconButton icon="power" label="Shut down STELLA" onClick={() => setLeaving(true)} />
+            )}
+            <IconButton icon={full ? "windowed" : "fullscreen"} label="Full screen (F11)" onClick={toggleFull} />
             <IconButton icon="settings" label="Settings" onClick={() => setMenu(true)} />
             <IconButton icon="focus" label="Focus mode" onClick={() => setFocus(true)} />
             {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
@@ -289,7 +302,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA terminal, v0.1.12
+          STELLA Terminal - v0.1.13
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

@@ -50,10 +50,10 @@ function makeRing(radius: number, values?: number[]) {
   return geometry;
 }
 
-type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] } };
+type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean };
 const UNSURE = new THREE.Color("#6dff8b");
 
-export default function Core({ state, weights, pulses }: Props) {
+export default function Core({ state, weights, pulses, stage, awake }: Props) {
   const rings = useMemo(
     () => {
       // Scale across all layers so they can be compared
@@ -72,7 +72,8 @@ export default function Core({ state, weights, pulses }: Props) {
   );
   // Keeps the whole core inside its space at any window size
   const viewport = useThree((s) => s.viewport);
-  const fit = Math.min(viewport.width, viewport.height) / 6.5;
+  const size = useThree((s) => s.size);
+  const woke = useRef(0);
   const group = useRef<THREE.Group>(null);
   const lines = useRef<(THREE.LineSegments | null)[]>([]);
   const heart = useRef<THREE.Mesh>(null);
@@ -127,10 +128,14 @@ export default function Core({ state, weights, pulses }: Props) {
     const clockNow = performance.now() / 1000;
     pulses.current = pulses.current.filter((p) => clockNow - p.born < 1);
 
+    if (awake && !woke.current) woke.current = clockNow;
     fork(clockNow);
 
     lines.current.forEach((line, i) => {
       if (!line) return;
+      // Wake-up: rings light one by one, flickering as they catch
+      const age = woke.current ? clockNow - woke.current - 0.6 - i * 0.045 : -1;
+      const lit = age < 0 ? 0 : age > 0.3 ? 1 : Math.random();
       line.rotation.z += delta * now.spin * (i % 2 ? 1 : -0.6) * (1 + (i % 5) * 0.2);
       // A wave travelling from the centre outward, layer by layer
       const wave = Math.pow(Math.max(0, Math.sin(t * 6 - i * 0.35)), 6) * now.pulse;
@@ -144,11 +149,22 @@ export default function Core({ state, weights, pulses }: Props) {
         doubt = Math.max(doubt, near * (1 - p.p));
       }
       material.color.copy(now.color).lerp(UNSURE, Math.min(1, doubt * 1.6));
-      material.color.multiplyScalar((now.glow + wave * 2.2 + Math.min(hit, 2) * 1.6) * flicker);
+      material.color.multiplyScalar((now.glow + wave * 2.2 + Math.min(hit, 2) * 1.6) * flicker * lit);
     });
 
     if (group.current) {
-      group.current.scale.setScalar((now.squeeze + Math.sin(t * 1.2) * 0.012) * fit);
+      // Follow the empty middle column every frame, so panel animations stay smooth
+      const box = stage.current?.getBoundingClientRect();
+      if (box) {
+        const unit = viewport.width / size.width;
+        group.current.position.set(
+          (box.left + box.width / 2 - size.width / 2) * unit,
+          (size.height / 2 - box.top - box.height / 2) * unit,
+          0
+        );
+        const fit = (Math.min(box.width, box.height) * unit) / 6.5;
+        group.current.scale.setScalar((now.squeeze + Math.sin(t * 1.2) * 0.012) * fit);
+      }
       group.current.rotation.x = -0.35 + Math.sin(t * 0.3) * 0.08;
       group.current.rotation.y = Math.sin(t * 0.2) * 0.2;
     }
@@ -156,7 +172,8 @@ export default function Core({ state, weights, pulses }: Props) {
       heart.current.rotation.x += delta * now.spin * 2;
       heart.current.rotation.y += delta * 0.5;
       const material = heart.current.material as THREE.MeshBasicMaterial;
-      material.color.copy(now.color).multiplyScalar(2.5 * flicker);
+      const rise = woke.current ? Math.min(1, (clockNow - woke.current) / 0.8) : 0;
+      material.color.copy(now.color).multiplyScalar(2.5 * flicker * rise);
     }
   });
 
