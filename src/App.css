@@ -53,3 +53,17 @@ button { color: var(--suit-yellow); cursor: pointer; }
 .log p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .log .user { color: var(--readout-green); }
 .log [role="alert"] { color: #ff6b5c; }
+
+.hud.closed { grid-template-columns: 64px 1fr minmax(240px, 380px); }
+.closed aside:first-child { padding: 16px 10px; }
+h1 { margin-top: 16px; }
+ul { list-style: none; margin: 12px 0; padding: 0; }
+li { display: flex; gap: 4px; margin-bottom: 6px; }
+li button { padding: 6px 10px; border-color: transparent; }
+li button:first-child {
+  flex: 1; min-width: 0; text-align: left; color: inherit;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+li.current button:first-child { border-color: var(--readout-green); }
+button:disabled { opacity: 0.5; cursor: default; }
+input:focus-visible, button:focus-visible { outline: 1px solid var(--readout-green); }
