@@ -6,6 +6,7 @@ import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded } from "./Hud";
+import Reply from "./Message";
 import "./App.css";
 
 const DEFAULT_PROMPT = "You are STELLA, a helpful, concise assistant.";
@@ -87,13 +88,19 @@ export default function App() {
     await refresh();
   }
 
-  async function send() {
+  // Drops the last reply and asks again
+  function regenerate() {
+    const last = messages.map((m) => m.role).lastIndexOf("user");
+    if (last >= 0) send(messages.slice(0, last + 1));
+  }
+
+  async function send(redo?: Message[]) {
     const text = draft.trim();
-    if (!text || busy) return;
-    const history: Message[] = [...messages, { role: "user", content: text }];
+    if (busy || (!redo && !text)) return;
+    const history: Message[] = redo ?? [...messages, { role: "user", content: text }];
     let reply = "";
     setMessages(history);
-    setDraft("");
+    if (!redo) setDraft("");
     setError("");
     setState("thinking");
     abort.current = new AbortController();
@@ -197,7 +204,7 @@ export default function App() {
 
       {/* Hidden rather than removed, so a half-typed message survives */}
       <aside className="chat" hidden={!open}>
-        <header>STELLA terminal, v0.1.8</header>
+        <header>STELLA terminal, v0.1.9</header>
         <div className="tools">
           <button disabled={busy} onClick={() => show(Date.now(), [])}>New chat</button>
           <details>
@@ -226,9 +233,16 @@ export default function App() {
           </details>
         </div>
         <div className="log" aria-live="polite">
-          {messages.map((m, i) => (
-            <p key={i} className={m.role}>{m.role === "user" ? "> " : ""}{m.content}</p>
-          ))}
+          {messages.map((m, i) =>
+            m.role === "user" ? (
+              <p key={i} className="user">{"> "}{m.content}</p>
+            ) : (
+              <Reply key={i} text={m.content} />
+            )
+          )}
+          {!busy && messages.length > 0 && (
+            <button className="small" onClick={regenerate}>Regenerate reply</button>
+          )}
           {error && <p role="alert">{error}</p>}
           <div ref={end} />
         </div>
@@ -240,7 +254,7 @@ export default function App() {
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && send()}
           />
-          <button onClick={busy ? () => abort.current?.abort() : send}>{busy ? "Stop" : "Send"}</button>
+          <button onClick={() => (busy ? abort.current?.abort() : send())}>{busy ? "Stop" : "Send"}</button>
         </div>
       </aside>
     </main>

@@ -105,3 +105,11 @@ li.current button:first-child { border-color: var(--green); }
   .hud { grid-template-columns: 200px minmax(0, 1fr) 190px 300px; }
   .hud.closed { grid-template-columns: 200px minmax(0, 1fr) 190px; }
 }
+
+.reply { margin: 1em 0; }
+.reply p { margin: 6px 0; }
+.reply code { color: #fff3b0; }
+figure { margin: 8px 0; border: 1px solid var(--line); }
+figcaption { display: flex; justify-content: space-between; align-items: center; padding: 3px 8px; background: #2a2c27; color: var(--yellow); }
+pre { margin: 0; padding: 10px; overflow-x: auto; line-height: 1.4; }
+button.small { padding: 2px 8px; font-size: 0.75rem; }
