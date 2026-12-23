@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
+import { CodeRain, Panel, Spark, useLoaded } from "./Hud";
 import "./App.css";
 
 const SYSTEM: Message = {
@@ -24,6 +25,9 @@ export default function App() {
   const [weights, setWeights] = useState<number[][]>([]);
   const [rings, setRings] = useState("loading");
   const [doubt, setDoubt] = useState<Odds | null>(null);
+  const [speeds, setSpeeds] = useState<number[]>([]);
+  const loaded = useLoaded();
+  const limit = loaded?.context_length;
   const pulses = useRef<Pulse[]>([]);
   const chatId = useRef(Date.now());
   const abort = useRef<AbortController | null>(null);
@@ -104,6 +108,7 @@ export default function App() {
         abort.current.signal
       );
       setStats(result);
+      if (result) setSpeeds((list) => [...list, result.speed].slice(-20));
       setState("idle");
     } catch (e) {
       if (abort.current.signal.aborted) return setState("idle");
@@ -117,6 +122,7 @@ export default function App() {
 
   return (
     <main className={open ? "hud" : "hud closed"}>
+      <CodeRain />
       <aside>
         <button aria-expanded={open} aria-label="Toggle history" onClick={() => setOpen(!open)}>
           {open ? "«" : "»"}
@@ -124,23 +130,40 @@ export default function App() {
         {open && (
           <>
             <h1>S.T.E.L.L.A.</h1>
-            <dl>
-              <dt>Status</dt><dd>{state}</dd>
-              <dt>Rings</dt><dd>{rings}</dd>
-              {doubt && (
+            <Panel title="Core status">
+              <dl>
+                <dt>Status</dt><dd>{state}</dd>
+                <dt>Model</dt><dd>{MODEL}</dd>
+                <dt>Rings</dt><dd>{rings}</dd>
+              </dl>
+            </Panel>
+            <Panel title="Tokens per second">
+              <dd>{stats ? stats.speed.toFixed(1) : "none yet"}</dd>
+              <Spark values={speeds} />
+            </Panel>
+            <Panel title="Context">
+              <dd>{stats?.context ?? 0}{limit ? ` of ${limit}` : ""} tokens</dd>
+              {limit && <meter min={0} max={limit} value={stats?.context ?? 0} />}
+            </Panel>
+            <Panel title="Model memory">
+              {loaded ? (
                 <>
-                  <dt>Last unsure choice</dt>
-                  {doubt.top_logprobs?.map((t) => (
-                    <dd key={t.token}>
-                      {JSON.stringify(t.token)} {Math.round(Math.exp(t.logprob) * 100)}%
-                    </dd>
-                  ))}
+                  <dd>{Math.round((loaded.size_vram / loaded.size) * 100)}% on GPU, {(loaded.size / 1e9).toFixed(1)} GB total</dd>
+                  <meter min={0} max={loaded.size} value={loaded.size_vram} />
                 </>
+              ) : (
+                <dd>not loaded</dd>
               )}
-              <dt>Model</dt><dd>{MODEL}</dd>
-              <dt>Tokens per second</dt><dd>{stats ? stats.speed.toFixed(1) : "none yet"}</dd>
-              <dt>Tokens in context</dt><dd>{stats ? stats.context : "none yet"}</dd>
-            </dl>
+            </Panel>
+            {doubt && (
+              <Panel title="Last unsure choice">
+                {doubt.top_logprobs?.map((t) => (
+                  <dd key={t.token}>
+                    {JSON.stringify(t.token)} {Math.round(Math.exp(t.logprob) * 100)}%
+                  </dd>
+                ))}
+              </Panel>
+            )}
             <button disabled={busy} onClick={() => show(Date.now(), [])}>New chat</button>
             <ul>
               {chats.map((c) => (
@@ -180,8 +203,9 @@ export default function App() {
       </section>
 
       <aside className="log" aria-live="polite">
+        <header>STELLA terminal, v0.1.6</header>
         {messages.map((m, i) => (
-          <p key={i} className={m.role}>{m.content}</p>
+          <p key={i} className={m.role}>{m.role === "user" ? "> " : ""}{m.content}</p>
         ))}
         {error && <p role="alert">{error}</p>}
         <div ref={end} />

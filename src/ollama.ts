@@ -53,3 +53,11 @@ export async function chat(
     }
   }
 }
+
+export type Loaded = { size: number; size_vram: number; context_length?: number };
+
+export async function running(): Promise<Loaded | null> {
+  const response = await fetch("http://localhost:11434/api/ps");
+  const data = await response.json();
+  return data.models?.find((m: { name: string }) => m.name.startsWith(MODEL)) ?? null;
+}

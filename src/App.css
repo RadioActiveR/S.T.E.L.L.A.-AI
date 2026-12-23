@@ -67,3 +67,22 @@ li button:first-child {
 li.current button:first-child { border-color: var(--readout-green); }
 button:disabled { opacity: 0.5; cursor: default; }
 input:focus-visible, button:focus-visible { outline: 1px solid var(--readout-green); }
+
+.rain { position: fixed; inset: 0; opacity: 0.13; pointer-events: none; }
+.hud > aside, .hud > .centre { position: relative; }
+.panel {
+  margin-bottom: 12px; padding: 8px 10px;
+  border: 1px solid rgba(216, 185, 47, 0.6);
+  background: rgba(20, 18, 4, 0.75);
+}
+h2 { margin: 0 0 6px; font-size: 0.85rem; font-weight: normal; color: var(--suit-yellow); }
+.panel dl { margin: 0; }
+.panel dd { margin-bottom: 4px; }
+meter { width: 100%; }
+.spark { width: 100%; height: 30px; fill: none; stroke: var(--readout-green); }
+.log { background: rgba(8, 10, 8, 0.85); border: 1px solid #4a4d45; margin: 16px 16px 20px 0; }
+.log header {
+  position: sticky; top: -16px; margin: -16px -20px 0; padding: 8px 14px;
+  background: #2a2c27; color: var(--suit-yellow);
+}
+.log p { font-family: Consolas, monospace; }
