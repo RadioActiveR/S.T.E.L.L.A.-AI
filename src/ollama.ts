@@ -1,6 +1,6 @@
 export const MODEL = "mannix/llama3.1-8b-lexi";
 
-export type Message = { role: "system" | "user" | "assistant"; content: string };
+export type Message = { role: "system" | "user" | "assistant"; content: string; time?: number };
 export type Stats = { speed: number; context: number };
 
 export type Odds = { token: string; logprob: number; top_logprobs?: { token: string; logprob: number }[] };

@@ -1,17 +1,38 @@
 import { useState } from "react";
 
+const PATHS = {
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  done: "M5 12l5 5L20 7",
+  retry: "M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5",
+  chat: "M4 5h16v11H9l-5 4z",
+  minimize: "M5 18h14",
+};
+
+export function IconButton({ icon, label, onClick }: { icon: keyof typeof PATHS; label: string; onClick: () => void }) {
+  return (
+    <button className="icon" title={label} aria-label={label} onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[icon]} /></svg>
+    </button>
+  );
+}
+
 function Copy({ text }: { text: string }) {
-  const [label, setLabel] = useState("Copy");
+  const [done, setDone] = useState(false);
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setLabel("Copied");
-    } catch {
-      setLabel("Copy failed");
-    }
-    setTimeout(() => setLabel("Copy"), 1500);
+    await navigator.clipboard.writeText(text);
+    setDone(true);
+    setTimeout(() => setDone(false), 1500);
   }
-  return <button className="small" onClick={copy}>{label}</button>;
+  return <IconButton icon={done ? "done" : "copy"} label="Copy" onClick={copy} />;
+}
+
+export function Time({ at }: { at?: number }) {
+  if (!at) return null;
+  return (
+    <time className="time">
+      {new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+    </time>
+  );
 }
 
 // Handles `inline code` and **bold**
@@ -22,11 +43,11 @@ const inline = (text: string) =>
     : <strong key={i}>{part.slice(2, -2)}</strong>
   );
 
-export default function Reply({ text }: { text: string }) {
+export default function Reply({ text, at, onRetry }: { text: string; at?: number; onRetry?: () => void }) {
   // Every second piece between ``` fences is code, even while still streaming
   const parts = text.split("```");
   return (
-    <div className="reply">
+    <div className="reply msg">
       {parts.map((part, i) => {
         if (i % 2 === 0) return part.trim() && <p key={i}>{inline(part.trim())}</p>;
         const newline = part.indexOf("\n");
@@ -39,7 +60,11 @@ export default function Reply({ text }: { text: string }) {
           </figure>
         );
       })}
-      <Copy text={text} />
+      <div className="actions">
+        <Copy text={text} />
+        {onRetry && <IconButton icon="retry" label="Regenerate reply" onClick={onRetry} />}
+        <Time at={at} />
+      </div>
     </div>
   );
 }

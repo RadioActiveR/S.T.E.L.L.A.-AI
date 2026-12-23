@@ -43,9 +43,9 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-export function Spark({ values, max }: { values: number[]; max?: number }) {
+export function Spark({ values, max, length = 20 }: { values: number[]; max?: number; length?: number }) {
   const top = max ?? Math.max(1, ...values);
-  const points = values.map((v, i) => `${(i / 19) * 100},${30 - (v / top) * 28}`).join(" ");
+  const points = values.map((v, i) => `${(i / (length - 1)) * 100},${30 - (v / top) * 28}`).join(" ");
   return (
     <svg className="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
       <polyline points={points} />
@@ -67,7 +67,8 @@ export function useLoaded() {
 
 type Metrics = {
   cpu: number; ram_used: number; ram_total: number; disk_used: number; disk_total: number;
-  down: number; up: number; uptime: number; gpu: number[] | null;
+  down: number; up: number; uptime: number; gpu: { name: string; values: (number | null)[] } | null;
+  cores: number[]; ghz: number; swap_used: number; swap_total: number;
 };
 
 const gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
@@ -79,8 +80,25 @@ function Gauge({ label, value, history }: { label: string; value: string; histor
     <div className="gauge">
       <span>{label}</span>
       <b>{value}</b>
-      {history && <Spark values={history} max={100} />}
+      {history && <Spark values={history} max={100} length={60} />}
     </div>
+  );
+}
+
+function Graphics({ gpu, past }: { gpu: NonNullable<Metrics["gpu"]>; past: Metrics[] }) {
+  const [load, used, total, temp, watts, mhz] = gpu.values;
+  const show = (v: number | null, unit: string) => (v === null ? "n/a" : `${v}${unit}`);
+  return (
+    <>
+      <div>{gpu.name}</div>
+      <Gauge label="Load" value={show(load, "%")} history={past.map((m) => m.gpu?.values[0] ?? 0)} />
+      <Gauge label="Dedicated memory"
+        value={used === null || total === null ? "n/a" : `${(used / 1024).toFixed(1)} of ${(total / 1024).toFixed(1)} GB`}
+        history={past.map((m) => ((m.gpu?.values[1] ?? 0) / (m.gpu?.values[2] || 1)) * 100)} />
+      <Gauge label="Temp" value={show(temp, " °C")} />
+      <Gauge label="Power" value={show(watts, " W")} />
+      <Gauge label="Core clock" value={show(mhz, " MHz")} />
+    </>
   );
 }
 
@@ -97,14 +115,14 @@ export function SystemPanels() {
       try {
         const m = await invoke<Metrics>("metrics");
         setNow(m);
-        setPast((list) => [...list, m].slice(-20));
+        setPast((list) => [...list, m].slice(-60));
         setError("");
       } catch (e) {
         setError(String(e));
       }
       const power = await (navigator as any).getBattery?.();
       if (power) setBattery(`${Math.round(power.level * 100)}%${power.charging ? ", charging" : ""}`);
-      if (!stopped) timer = window.setTimeout(poll, 2000);
+      if (!stopped) timer = window.setTimeout(poll, 1000);
     }
     poll();
     return () => {
@@ -118,19 +136,16 @@ export function SystemPanels() {
     <>
       <Panel title="System diagnostics">
         <Gauge label="CPU" value={`${now.cpu.toFixed(0)}%`} history={past.map((m) => m.cpu)} />
+        <div className="cores" aria-label="Load per CPU thread">
+          {now.cores.map((c, i) => <i key={i} style={{ height: `${Math.max(4, c)}%` }} />)}
+        </div>
+        <Gauge label="Clock" value={`${now.ghz.toFixed(2)} GHz`} />
         <Gauge label="RAM" value={`${gb(now.ram_used)} of ${gb(now.ram_total)} GB`}
           history={past.map((m) => (m.ram_used / m.ram_total) * 100)} />
+        <Gauge label="Swap" value={`${gb(now.swap_used)} of ${gb(now.swap_total)} GB`} />
       </Panel>
       <Panel title="Graphics">
-        {now.gpu ? (
-          <>
-            <Gauge label="GPU" value={`${now.gpu[0]}%`} history={past.map((m) => m.gpu?.[0] ?? 0)} />
-            <Gauge label="VRAM" value={`${(now.gpu[1] / 1024).toFixed(1)} of ${(now.gpu[2] / 1024).toFixed(1)} GB`} />
-            <Gauge label="Temp" value={`${now.gpu[3]} °C`} />
-          </>
-        ) : (
-          "No NVIDIA reading"
-        )}
+        {now.gpu ? <Graphics gpu={now.gpu} past={past} /> : "No NVIDIA reading"}
       </Panel>
       <Panel title="Storage, network, power">
         <Gauge label="Disks" value={`${gb(now.disk_used)} of ${gb(now.disk_total)} GB`} />

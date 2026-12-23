@@ -6,7 +6,7 @@ import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded } from "./Hud";
-import Reply from "./Message";
+import Reply, { IconButton, Time } from "./Message";
 import "./App.css";
 
 const DEFAULT_PROMPT = "You are STELLA, a helpful, concise assistant.";
@@ -97,8 +97,9 @@ export default function App() {
   async function send(redo?: Message[]) {
     const text = draft.trim();
     if (busy || (!redo && !text)) return;
-    const history: Message[] = redo ?? [...messages, { role: "user", content: text }];
+    const history: Message[] = redo ?? [...messages, { role: "user", content: text, time: Date.now() }];
     let reply = "";
+    let answered = 0;
     setMessages(history);
     if (!redo) setDraft("");
     setError("");
@@ -111,6 +112,7 @@ export default function App() {
         [{ role: "system", content: prompt }, ...history],
         (token, odds) => {
           reply += token;
+          answered ||= Date.now();
           for (const o of odds) {
             const p = Math.exp(o.logprob);
             pulses.current.push({
@@ -121,7 +123,7 @@ export default function App() {
             if (p < 0.5) setDoubt(o);
           }
           setState("speaking");
-          setMessages([...history, { role: "assistant", content: reply }]);
+          setMessages([...history, { role: "assistant", content: reply, time: answered }]);
         },
         abort.current.signal
       );
@@ -134,7 +136,7 @@ export default function App() {
       setState("error");
     } finally {
       // Also keeps a partial reply if you press Stop
-      if (reply) await save([...history, { role: "assistant", content: reply }]);
+      if (reply) await save([...history, { role: "assistant", content: reply, time: answered }]);
     }
   }
 
@@ -168,9 +170,9 @@ export default function App() {
       </section>
 
       <aside className="right">
-        <button aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Hide chat »" : "« Show chat"}
-        </button>
+        <div className="restore">
+          {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
+        </div>
         <div className={`emblem ${state}`}><span>{state}</span></div>
         <Panel title="Neural core">
           <dl>
@@ -204,7 +206,10 @@ export default function App() {
 
       {/* Hidden rather than removed, so a half-typed message survives */}
       <aside className="chat" hidden={!open}>
-        <header>STELLA terminal, v0.1.9</header>
+        <header>
+          STELLA terminal, v0.1.10
+          <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
+        </header>
         <div className="tools">
           <button disabled={busy} onClick={() => show(Date.now(), [])}>New chat</button>
           <details>
@@ -235,13 +240,17 @@ export default function App() {
         <div className="log" aria-live="polite">
           {messages.map((m, i) =>
             m.role === "user" ? (
-              <p key={i} className="user">{"> "}{m.content}</p>
+              <div key={i} className="msg">
+                <p className="user">{"> "}{m.content}</p>
+                <Time at={m.time} />
+              </div>
             ) : (
-              <Reply key={i} text={m.content} />
+              <Reply key={i} text={m.content} at={m.time}
+                onRetry={!busy && i === messages.length - 1 ? regenerate : undefined} />
             )
           )}
-          {!busy && messages.length > 0 && (
-            <button className="small" onClick={regenerate}>Regenerate reply</button>
+          {!busy && messages[messages.length - 1]?.role === "user" && (
+            <IconButton icon="retry" label="Try again" onClick={regenerate} />
           )}
           {error && <p role="alert">{error}</p>}
           <div ref={end} />

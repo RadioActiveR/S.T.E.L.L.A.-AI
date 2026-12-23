@@ -113,3 +113,17 @@ figure { margin: 8px 0; border: 1px solid var(--line); }
 figcaption { display: flex; justify-content: space-between; align-items: center; padding: 3px 8px; background: #2a2c27; color: var(--yellow); }
 pre { margin: 0; padding: 10px; overflow-x: auto; line-height: 1.4; }
 button.small { padding: 2px 8px; font-size: 0.75rem; }
+
+h1 { margin: 8px 0 16px 40px; }
+.chat header { display: flex; justify-content: space-between; align-items: center; }
+.restore { display: flex; justify-content: flex-end; height: 34px; margin-right: 30px; }
+button.icon { display: inline-grid; place-items: center; padding: 5px; border-color: transparent; background: none; }
+button.icon:hover { border-color: var(--line); }
+.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.actions { display: flex; align-items: center; gap: 4px; }
+.msg p.user { margin-bottom: 2px; }
+.time { font-size: 0.7rem; opacity: 0; transition: opacity 0.2s; }
+.actions .time { margin-left: 6px; }
+.msg:hover .time, .msg:focus-within .time { opacity: 0.45; }
+.cores { display: flex; align-items: flex-end; gap: 2px; height: 26px; margin: 4px 0; }
+.cores i { flex: 1; background: var(--yellow); }
