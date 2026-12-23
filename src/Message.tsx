@@ -6,6 +6,9 @@ const PATHS = {
   retry: "M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5",
   chat: "M4 5h16v11H9l-5 4z",
   minimize: "M5 18h14",
+  close: "M6 6l12 12M18 6 6 18",
+  download: "M12 4v11M7 11l5 5 5-5M5 20h14",
+  focus: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
 };
 
 export function IconButton({ icon, label, onClick }: { icon: keyof typeof PATHS; label: string; onClick: () => void }) {

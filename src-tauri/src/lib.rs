@@ -19,6 +19,17 @@ fn ollama(args: &[&str]) -> Command {
     command
 }
 
+// Saves a chat as a Markdown file in Downloads
+#[tauri::command]
+fn export_chat(app: tauri::AppHandle, name: String, text: String) -> Result<String, String> {
+    let safe: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
+    let stamp = std::time::UNIX_EPOCH.elapsed().map_err(|e| e.to_string())?.as_secs();
+    let folder = app.path().download_dir().map_err(|e| e.to_string())?;
+    let file = folder.join(format!("STELLA {} {stamp}.md", safe.trim()));
+    std::fs::write(&file, text).map_err(|e| e.to_string())?;
+    Ok(file.display().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let running = TcpStream::connect("127.0.0.1:11434").is_ok();
@@ -26,7 +37,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics])
+        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics, export_chat])
         .manage(metrics::Monitor::new())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {

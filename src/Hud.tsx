@@ -65,7 +65,7 @@ export function useLoaded() {
   return loaded;
 }
 
-type Metrics = {
+export type Metrics = {
   cpu: number; ram_used: number; ram_total: number; disk_used: number; disk_total: number;
   down: number; up: number; uptime: number; gpu: { name: string; values: (number | null)[] } | null;
   cores: number[]; ghz: number; swap_used: number; swap_total: number;
@@ -80,7 +80,7 @@ function Gauge({ label, value, history }: { label: string; value: string; histor
     <div className="gauge">
       <span>{label}</span>
       <b>{value}</b>
-      {history && <Spark values={history} max={100} length={60} />}
+      {history && <Spark values={history} max={100} length={120} />}
     </div>
   );
 }
@@ -102,7 +102,7 @@ function Graphics({ gpu, past }: { gpu: NonNullable<Metrics["gpu"]>; past: Metri
   );
 }
 
-export function SystemPanels() {
+export function SystemPanels({ onReading }: { onReading: (m: Metrics) => void }) {
   const [now, setNow] = useState<Metrics | null>(null);
   const [past, setPast] = useState<Metrics[]>([]);
   const [battery, setBattery] = useState("unavailable");
@@ -115,14 +115,15 @@ export function SystemPanels() {
       try {
         const m = await invoke<Metrics>("metrics");
         setNow(m);
-        setPast((list) => [...list, m].slice(-60));
+        onReading(m);
+        setPast((list) => [...list, m].slice(-120));
         setError("");
       } catch (e) {
         setError(String(e));
       }
       const power = await (navigator as any).getBattery?.();
       if (power) setBattery(`${Math.round(power.level * 100)}%${power.charging ? ", charging" : ""}`);
-      if (!stopped) timer = window.setTimeout(poll, 1000);
+      if (!stopped) timer = window.setTimeout(poll, 500);
     }
     poll();
     return () => {

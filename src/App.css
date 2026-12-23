@@ -127,3 +127,32 @@ button.icon:hover { border-color: var(--line); }
 .msg:hover .time, .msg:focus-within .time { opacity: 0.45; }
 .cores { display: flex; align-items: flex-end; gap: 2px; height: 26px; margin: 4px 0; }
 .cores i { flex: 1; background: var(--yellow); }
+
+.chat { margin: 40px 34px 40px 0; }
+.crown { position: relative; height: 230px; display: grid; place-items: center; }
+.restore { position: absolute; top: 4px; right: 22px; margin: 0; }
+.emblem { margin: 0; }
+.chats { display: block; width: 100%; margin-bottom: 12px; }
+.drawer {
+  position: fixed; z-index: 2; top: 80px; bottom: 40px; left: 14px; width: 300px;
+  display: flex; flex-direction: column; padding: 10px; background: rgba(14, 14, 4, 0.97); border: 1px solid var(--line);
+}
+.drawer header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: var(--yellow); }
+.drawer input { flex: none; }
+.drawer ul { overflow-y: auto; }
+.alerts { position: fixed; z-index: 3; top: 22px; left: 50%; translate: -50%; display: grid; gap: 6px; width: min(460px, 90vw); }
+.alert { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #1d1200; border: 1px solid #ffb02e; color: #ffd479; }
+.alert span { flex: 1; }
+.alert > svg { width: 30px; height: 30px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; animation: flash 1s steps(2, start) infinite; }
+@keyframes flash { to { visibility: hidden; } }
+.notice { white-space: pre-wrap; color: var(--yellow); }
+.loader {
+  width: 70px; height: 70px; border-radius: 50%;
+  background: conic-gradient(currentColor 0 140deg, transparent 0 180deg, currentColor 0 320deg, transparent 0);
+  mask: radial-gradient(transparent 58%, #000 60%);
+  animation: spin 1.4s linear infinite;
+}
+.hud.focus { grid-template-columns: minmax(0, 1fr); }
+.focus > aside { display: none; }
+.leave { position: fixed; z-index: 3; top: 24px; right: 40px; }
+@media (prefers-reduced-motion: reduce) { .loader, .alert > svg { animation: none; } }

@@ -5,8 +5,9 @@ import { invoke } from "@tauri-apps/api/core";
 import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
-import { CodeRain, Panel, Spark, SystemPanels, useLoaded } from "./Hud";
+import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import Reply, { IconButton, Time } from "./Message";
+import { Alerts, Drawer, exportChat, HELP } from "./Extras";
 import "./App.css";
 
 const DEFAULT_PROMPT = "You are STELLA, a helpful, concise assistant.";
@@ -27,6 +28,10 @@ export default function App() {
   const [speeds, setSpeeds] = useState<number[]>([]);
   const loaded = useLoaded();
   const limit = loaded?.context_length;
+  const [reading, setReading] = useState<Metrics | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [notice, setNotice] = useState("");
   const pulses = useRef<Pulse[]>([]);
   const chatId = useRef(Date.now());
   const abort = useRef<AbortController | null>(null);
@@ -67,6 +72,40 @@ export default function App() {
     );
   }, [rings]);
 
+  useEffect(() => {
+    const leave = (e: KeyboardEvent) => e.key === "Escape" && setFocus(false);
+    addEventListener("keydown", leave);
+    return () => removeEventListener("keydown", leave);
+  }, []);
+
+  const [, used, total, temp] = reading?.gpu?.values ?? [];
+  const problems = [
+    temp != null && temp >= 85 && { id: "heat", text: `GPU is running hot: ${temp} °C` },
+    used != null && total != null && used / total >= 0.97 && { id: "vram", text: "Dedicated GPU memory is nearly full" },
+    reading && reading.ram_used / reading.ram_total >= 0.92 && { id: "ram", text: "System RAM is nearly full" },
+    limit && stats && stats.context / limit >= 0.8 && {
+      id: "context", text: `Context is ${Math.round((stats.context / limit) * 100)}% full. Older messages may be dropped soon; /new starts fresh.`,
+    },
+  ].filter((p): p is { id: string; text: string } => !!p);
+
+  async function download(chat?: Chat) {
+    if (!chat) return setNotice("Nothing to export yet");
+    try {
+      setNotice(`Saved to ${await exportChat(chat)}`);
+    } catch (e) {
+      setNotice(`Export failed: ${e}`);
+    }
+  }
+
+  function command(name: string) {
+    setDraft("");
+    if (name === "/new") show(Date.now(), []);
+    else if (name === "/chats") setDrawer(true);
+    else if (name === "/focus") setFocus(true);
+    else if (name === "/export") download(chats.find((c) => c.id === chatId.current));
+    else setNotice(HELP);
+  }
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -76,6 +115,7 @@ export default function App() {
     chatId.current = id;
     setMessages(list);
     setError("");
+    setNotice("");
     setStats(null);
     setState("idle");
   }
@@ -97,6 +137,8 @@ export default function App() {
   async function send(redo?: Message[]) {
     const text = draft.trim();
     if (busy || (!redo && !text)) return;
+    if (!redo && text.startsWith("/")) return command(text.toLowerCase());
+    setNotice("");
     const history: Message[] = redo ?? [...messages, { role: "user", content: text, time: Date.now() }];
     let reply = "";
     let answered = 0;
@@ -141,11 +183,21 @@ export default function App() {
   }
 
   return (
-    <main className={open ? "hud" : "hud closed"}>
+    <main className={focus ? "hud focus" : open ? "hud" : "hud closed"}>
+      <Alerts problems={problems} />
+      {focus && (
+        <div className="leave"><IconButton icon="close" label="Leave focus mode" onClick={() => setFocus(false)} /></div>
+      )}
+      {drawer && (
+        <Drawer chats={chats} current={chatId.current} busy={busy} doomed={doomed}
+          onOpen={(c) => { show(c.id, c.messages); setOpen(true); setDrawer(false); }}
+          onDelete={remove} onExport={download} onClose={() => setDrawer(false)} />
+      )}
       <CodeRain />
       {boot && (
         <div className="boot" role="status">
           <h2>STELLA boot sequence</h2>
+          <div className="loader" aria-hidden="true" />
           <p>Reading layer weights: {rings}</p>
           <p>{rings === "loading" ? "Waiting for Ollama" : boot}</p>
           <button onClick={() => setBoot("")}>Skip</button>
@@ -155,7 +207,8 @@ export default function App() {
 
       <aside className="left">
         <h1>S.T.E.L.L.A.</h1>
-        <SystemPanels />
+        <button className="chats" onClick={() => setDrawer(true)}>Saved chats ({chats.length})</button>
+        <SystemPanels onReading={setReading} />
       </aside>
 
       <section className="centre">
@@ -170,10 +223,13 @@ export default function App() {
       </section>
 
       <aside className="right">
-        <div className="restore">
-          {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
+        <div className="crown">
+          <div className="restore">
+            <IconButton icon="focus" label="Focus mode" onClick={() => setFocus(true)} />
+            {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
+          </div>
+          <div className={`emblem ${state}`}><span>{state}</span></div>
         </div>
-        <div className={`emblem ${state}`}><span>{state}</span></div>
         <Panel title="Neural core">
           <dl>
             <dt>Model</dt><dd>{MODEL}</dd>
@@ -207,24 +263,11 @@ export default function App() {
       {/* Hidden rather than removed, so a half-typed message survives */}
       <aside className="chat" hidden={!open}>
         <header>
-          STELLA terminal, v0.1.10
+          STELLA terminal, v0.1.11
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="tools">
           <button disabled={busy} onClick={() => show(Date.now(), [])}>New chat</button>
-          <details>
-            <summary>Saved chats ({chats.length})</summary>
-            <ul>
-              {chats.map((c) => (
-                <li key={c.id} className={c.id === chatId.current ? "current" : ""}>
-                  <button disabled={busy} onClick={() => show(c.id, c.messages)}>{c.title}</button>
-                  <button disabled={busy} aria-label="Delete chat" onClick={() => remove(c.id)}>
-                    {doomed === c.id ? "Sure?" : "×"}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
           <details>
             <summary>System prompt</summary>
             <textarea
@@ -252,6 +295,7 @@ export default function App() {
           {!busy && messages[messages.length - 1]?.role === "user" && (
             <IconButton icon="retry" label="Try again" onClick={regenerate} />
           )}
+          {notice && <p className="notice">{notice}</p>}
           {error && <p role="alert">{error}</p>}
           <div ref={end} />
         </div>
@@ -259,7 +303,7 @@ export default function App() {
           <input
             autoFocus
             value={draft}
-            placeholder="Message STELLA"
+            placeholder="Message STELLA, or /help"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && send()}
           />
