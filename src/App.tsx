@@ -6,11 +6,10 @@ import { chat, Message, MODEL, Stats } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import "./App.css";
 
-// Rebuilt for every message so STELLA knows the current time
-const system = (): Message => ({
+const SYSTEM: Message = {
   role: "system",
-  content: `You are STELLA, a helpful, concise assistant. The user's local date and time is ${new Date().toLocaleString()}.`,
-});
+  content: "You are STELLA, a helpful, concise assistant.",
+};
 
 export default function App() {
   const [state, setState] = useState<CoreState>("idle");
@@ -70,7 +69,7 @@ export default function App() {
 
     try {
       const result = await chat(
-        [system(), ...history],
+        [SYSTEM, ...history],
         (token) => {
           reply += token;
           setState("speaking");
