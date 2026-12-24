@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IconButton } from "./Message";
 import { listModels } from "./ollama";
-import { SYSTEM_PROMPT } from "./prompt";
+import { SYSTEM_PROMPT, upgradePrompt } from "./prompt";
 import type { Chat } from "./history";
 
 export const HELP = `/new    start a new chat
@@ -75,8 +75,13 @@ export const DEFAULTS = {
   width: 380,
   model: "mannix/llama3.1-8b-lexi",
   memory: true,
+  keep: 2,
 };
 export type Settings = typeof DEFAULTS;
+
+// Slider positions; -1 keeps the model until STELLA closes
+const KEEP = [5, 15, 30, 60, -1];
+export const keepAlive = (i: number) => (KEEP[i] < 0 ? -1 : `${KEEP[i] ?? 30}m`);
 
 export function loadSettings(): Settings {
   try {
@@ -85,6 +90,7 @@ export function loadSettings(): Settings {
     const merged = { ...DEFAULTS, ...(old === null ? {} : { prompt: old }), ...saved };
     // Upgrade the old one-line default, but keep a prompt you wrote yourself
     if (merged.prompt === "You are STELLA, a helpful, concise assistant.") merged.prompt = SYSTEM_PROMPT;
+    merged.prompt = upgradePrompt(merged.prompt);
     return merged;
   } catch {
     return DEFAULTS;
@@ -109,6 +115,12 @@ export function SettingsMenu({ settings, onChange, onClose, shown }: {
           <select value={settings.model} onChange={(e) => onChange({ ...settings, model: e.target.value })}>
             {[...new Set([settings.model, ...models])].map((m) => <option key={m}>{m}</option>)}
           </select>
+        </label>
+        <label>
+          Keep model loaded
+          <input type="range" min={0} max={4} step={1} value={settings.keep}
+            onChange={(e) => onChange({ ...settings, keep: Number(e.target.value) })} />
+          <span>{KEEP[settings.keep] < 0 ? "While STELLA is open" : `${KEEP[settings.keep]} minutes after the last message`}</span>
         </label>
         <label className="check">
           <input type="checkbox" checked={settings.memory} onChange={(e) => onChange({ ...settings, memory: e.target.checked })} />

@@ -55,14 +55,15 @@ export function Spark({ values, max, length = 20 }: { values: number[]; max?: nu
 
 // Checks every few seconds what Ollama has loaded
 export function useLoaded() {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // undefined means not known yet, null means not loaded
+  const [loaded, setLoaded] = useState<Loaded | null>();
+  const check = () => running().then(setLoaded, () => setLoaded(undefined));
   useEffect(() => {
-    const check = () => running().then(setLoaded, () => setLoaded(null));
     check();
     const timer = setInterval(check, 5000);
     return () => clearInterval(timer);
   }, []);
-  return loaded;
+  return [loaded, check] as const;
 }
 
 export type Metrics = {

@@ -2,13 +2,14 @@ import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
-export type CoreState = "idle" | "thinking" | "speaking" | "error";
+export type CoreState = "idle" | "thinking" | "speaking" | "error" | "sleeping";
 
 const LAYERS = 32;
 
 export type Pulse = { born: number; p: number; alts: number[] };
 
 const MOOD = {
+  sleeping: { color: "#b8651c", spin: 0.008, glow: 0.22, squeeze: 0.95, pulse: 0 },
   idle:     { color: "#ff8a1f", spin: 0.08, glow: 0.8, squeeze: 1.0,  pulse: 0 },
   thinking: { color: "#ffb02e", spin: 0.6,  glow: 1.1, squeeze: 0.86, pulse: 0.2 },
   speaking: { color: "#ffc247", spin: 0.22, glow: 1.0, squeeze: 1.03, pulse: 0 },
@@ -74,6 +75,8 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
   const viewport = useThree((s) => s.viewport);
   const size = useThree((s) => s.size);
   const woke = useRef(0);
+  const roused = useRef(0);
+  const before = useRef(state);
   const group = useRef<THREE.Group>(null);
   const lines = useRef<(THREE.LineSegments | null)[]>([]);
   const heart = useRef<THREE.Mesh>(null);
@@ -129,13 +132,18 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
     pulses.current = pulses.current.filter((p) => clockNow - p.born < 1);
 
     if (awake && !woke.current) woke.current = clockNow;
+    if (before.current === "sleeping" && state !== "sleeping") roused.current = clockNow;
+    before.current = state;
     fork(clockNow);
 
     lines.current.forEach((line, i) => {
       if (!line) return;
       // Wake-up: rings light one by one, flickering as they catch
       const age = woke.current ? clockNow - woke.current - 0.6 - i * 0.045 : -1;
-      const lit = age < 0 ? 0 : age > 0.3 ? 1 : Math.random();
+      let lit = age < 0 ? 0 : age > 0.3 ? 1 : Math.random();
+      // Waking from sleep relights the rings one by one
+      const again = roused.current ? clockNow - roused.current - i * 0.045 : 1;
+      if (again < 0.3) lit *= again < 0 ? 0.2 : Math.random();
       line.rotation.z += delta * now.spin * (i % 2 ? 1 : -0.6) * (1 + (i % 5) * 0.2);
       // A wave travelling from the centre outward, layer by layer
       const wave = Math.pow(Math.max(0, Math.sin(t * 6 - i * 0.35)), 6) * now.pulse;
@@ -157,12 +165,16 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
       const box = stage.current?.getBoundingClientRect();
       if (box) {
         const unit = viewport.width / size.width;
+        // Wake-up starts mid-window, then slides into place once the rings are lit
+        const slide = woke.current ? Math.min(1, Math.max(0, (clockNow - woke.current - 2.3) / 0.5)) : 0;
+        const k = slide * slide * (3 - 2 * slide);
+        const mix = (from: number, to: number) => from + (to - from) * k;
         group.current.position.set(
-          (box.left + box.width / 2 - size.width / 2) * unit,
-          (size.height / 2 - box.top - box.height / 2) * unit,
+          mix(0, (box.left + box.width / 2 - size.width / 2) * unit),
+          mix(0, (size.height / 2 - box.top - box.height / 2) * unit),
           0
         );
-        const fit = (Math.min(box.width, box.height) * unit) / 6.5;
+        const fit = (mix(Math.min(size.width, size.height), Math.min(box.width, box.height)) * unit) / 6.5;
         group.current.scale.setScalar((now.squeeze + Math.sin(t * 1.2) * 0.012) * fit);
       }
       group.current.rotation.x = -0.35 + Math.sin(t * 0.3) * 0.08;
@@ -173,7 +185,9 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
       heart.current.rotation.y += delta * 0.5;
       const material = heart.current.material as THREE.MeshBasicMaterial;
       const rise = woke.current ? Math.min(1, (clockNow - woke.current) / 0.8) : 0;
-      material.color.copy(now.color).multiplyScalar(2.5 * flicker * rise);
+      // Slow standby breathing while asleep
+      const breath = state === "sleeping" ? 0.45 + 0.3 * Math.sin(t * 1.4) : 1;
+      material.color.copy(now.color).multiplyScalar(2.5 * flicker * rise * breath);
     }
   });
 

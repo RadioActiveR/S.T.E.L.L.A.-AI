@@ -30,7 +30,7 @@ const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i]
 
 // The closest matches from other chats, if any are close enough
 export async function recall(question: string, current: number): Promise<string[]> {
-  const memories = (await db.memories.toArray()).filter((m) => m.chat !== current);
+  const memories = (await db.memories.toArray()).filter((m) => m.chat !== current && /^User: r>/i.test(m.text));
   if (!memories.length) return [];
   const query = await embed(`search_query: ${question}`);
   return memories
@@ -38,5 +38,5 @@ export async function recall(question: string, current: number): Promise<string[
     .filter((m) => m.score > 0.6)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
-    .map((m) => m.text);
+    .map((m) => m.text.split("\nSTELLA:")[0].replace(/^User: r>\s*/i, ""));
 }

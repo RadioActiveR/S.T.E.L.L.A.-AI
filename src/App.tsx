@@ -3,13 +3,13 @@ import { Canvas } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import { invoke } from "@tauri-apps/api/core";
 import Core, { type CoreState, type Pulse } from "./Core";
-import { chat, modelPath, preload, setModel, MODEL, type Message, type Stats, type Odds } from "./ollama";
+import { chat, modelPath, preload, unload, setModel, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
-import { isOwner } from "./prompt";
+import { isOwner, speakerLine, withoutTag } from "./prompt";
 import Reply, { IconButton, Time } from "./Message";
 import { remember, recall } from "./memory";
-import { Alerts, Drawer, exportChat, loadSettings, SettingsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
+import { Alerts, Drawer, exportChat, loadSettings, keepAlive, SettingsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
 import "./App.css";
 
 export default function App() {
@@ -36,8 +36,12 @@ export default function App() {
   const [rings, setRings] = useState("loading");
   const [doubt, setDoubt] = useState<Odds | null>(null);
   const [speeds, setSpeeds] = useState<number[]>([]);
-  const loaded = useLoaded();
-  const limit = loaded?.context_length;
+  const [loaded, checkLoaded] = useLoaded();
+  const lastLimit = useRef<number>(undefined);
+  if (loaded?.context_length) lastLimit.current = loaded.context_length;
+  const limit = lastLimit.current; // still known while the model sleeps
+  const [waking, setWaking] = useState(false);
+  const [showMemories, setShowMemories] = useState(false);
   const [reading, setReading] = useState<Metrics | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -87,7 +91,7 @@ export default function App() {
   const [boot, setBoot] = useState("Loading model into memory");
   useEffect(() => {
     if (rings === "loading") return; // wait until Ollama has answered
-    preload().then(
+    preload(keepAlive(settings.keep)).then(
       () => setBoot(""),
       (e) => setBoot(`Model did not load: ${e}`)
     );
@@ -160,6 +164,32 @@ export default function App() {
     }).catch((e) => setNotice(`Memory unavailable: ${e}`));
   }, [boot, settings.memory]);
 
+  const asleep = !boot && !busy && !waking && loaded === null;
+  const shown: CoreState = waking ? "thinking" : asleep ? "sleeping" : state;
+  const label = waking ? "waking" : asleep ? "asleep" : state;
+
+  async function toggleSleep() {
+    setNotice("");
+    try {
+      if (asleep) {
+        setWaking(true);
+        await preload(keepAlive(settings.keep));
+      } else {
+        await unload();
+      }
+      setState("idle");
+    } catch (e) {
+      setNotice(`Could not ${asleep ? "wake" : "sleep"} the model: ${e}`);
+    }
+    await checkLoaded();
+    setWaking(false);
+  }
+
+  // A new slider position applies to the loaded model straight away
+  useEffect(() => {
+    if (!boot && loaded && !busy) preload(keepAlive(settings.keep)).catch(() => {});
+  }, [settings.keep]);
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -217,15 +247,19 @@ export default function App() {
         : [];
       setRecalled(notes);
       const system = notes.length
-        ? `${settings.prompt}\n\nExcerpts from earlier chats. Use them only if relevant:\n${notes.join("\n---\n")}`
+        ? `${settings.prompt}\n\nThings RadioActive R said in earlier chats. Use them only if relevant:\n${notes.join("\n---\n")}`
         : settings.prompt;
       if (abort.current.signal.aborted) return setState("idle");
       const result = await chat(
-        [{ role: "system", content: system }, ...history.map((m) =>
+        [{ role: "system", content: `${system}\n\n${speakerLine(isOwner(question))}` }, ...history.map((m) =>
+          // The r> tag is for the app; the model is told the speaker above
+          m.role === "user" ? { ...m, content: withoutTag(m.content) } : m
+        ).map((m) =>
           m.file ? { ...m, content: `${m.content}\n\nAttached file ${m.file.name}:\n${m.file.text}` } : m
         )],
         (token, odds) => {
           reply += token;
+          if (!answered) checkLoaded(); // so the status does not flash "asleep" afterwards
           answered ||= Date.now();
           for (const o of odds) {
             const p = Math.exp(o.logprob);
@@ -239,7 +273,8 @@ export default function App() {
           setState("speaking");
           setMessages([...history, { role: "assistant", content: reply, time: answered }]);
         },
-        abort.current.signal
+        abort.current.signal,
+        keepAlive(settings.keep)
       );
       setStats(result);
       if (result) setSpeeds((list) => [...list, result.speed].slice(-20));
@@ -249,6 +284,7 @@ export default function App() {
       setError(`Couldn't get a reply. Check that Ollama is open. (${e})`);
       setState("error");
     } finally {
+      await checkLoaded();
       // Also keeps a partial reply if you press Stop
       if (reply) {
         const full: Message[] = [...history, { role: "assistant", content: reply, time: answered }];
@@ -267,7 +303,7 @@ export default function App() {
       <SettingsMenu shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
-          <Core state={state} weights={weights} pulses={pulses} stage={stage} awake={!boot} />
+          <Core state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} />
           <EffectComposer>
             <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
           </EffectComposer>
@@ -314,7 +350,10 @@ export default function App() {
             <IconButton icon="focus" label="Focus mode" onClick={() => setFocus(true)} />
             {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
           </div>
-          <div className={`emblem ${state}`}><span>{state}</span></div>
+          <div className={`emblem ${shown}`}><span>{label}</span></div>
+          <button className="small nap" disabled={busy || waking || !!boot || loaded === undefined} onClick={toggleSleep}>
+            {asleep ? "Wake" : "Sleep"}
+          </button>
         </div>
         <Panel title="Neural core">
           <dl>
@@ -334,19 +373,28 @@ export default function App() {
           <dd>
             {loaded
               ? `${Math.round((loaded.size_vram / loaded.size) * 100)}% on GPU of ${(loaded.size / 1e9).toFixed(1)} GB`
-              : "not loaded"}
+              : loaded === null ? "Sleeping, wakes on next message" : "waiting for Ollama"}
           </dd>
         </Panel>
         {recalled.length > 0 && (
-          <Panel title="Recalled from past chats">
-            {recalled.map((r) => <dd key={r}>{r.slice(0, 90)}</dd>)}
-          </Panel>
+          <div className="memories">
+            <button className="small" aria-expanded={showMemories} onClick={() => setShowMemories(!showMemories)}>
+              {recalled.length} {recalled.length === 1 ? "memory" : "memories"} used
+            </button>
+            {showMemories && (
+              <Panel title="Recalled from past chats">
+                {recalled.map((r, i) => <dd key={i}>{r.slice(0, 120)}</dd>)}
+              </Panel>
+            )}
+          </div>
         )}
         {doubt && (
           <Panel title="Last unsure choice">
+            <div className="choices">
             {doubt.top_logprobs?.map((t) => (
               <dd key={t.token}>{JSON.stringify(t.token)} {Math.round(Math.exp(t.logprob) * 100)}%</dd>
             ))}
+            </div>
           </Panel>
         )}
       </aside>
@@ -365,7 +413,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.16
+          STELLA Terminal - v0.1.17
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

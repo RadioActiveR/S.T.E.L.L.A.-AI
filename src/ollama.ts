@@ -26,24 +26,28 @@ export async function modelPath(): Promise<string> {
 }
 
 // A request with no prompt just loads the model into memory
-export async function preload() {
+export async function preload(keep: string | number) {
   const response = await fetch("http://localhost:11434/api/generate", {
     method: "POST",
-    body: JSON.stringify({ model: MODEL }),
+    body: JSON.stringify({ model: MODEL, keep_alive: keep }),
   });
   if (!response.ok) throw new Error(await response.text());
   await response.json();
 }
 
+// keep_alive 0 unloads the model at once
+export const unload = () => preload(0);
+
 // Streams a reply, calling onToken for each piece of text
 export async function chat(
   messages: Message[],
   onToken: (text: string, odds: Odds[]) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  keep: string | number
 ): Promise<Stats | null> {
   const response = await fetch("http://localhost:11434/api/chat", {
     method: "POST",
-    body: JSON.stringify({ model: MODEL, messages, stream: true, logprobs: true, top_logprobs: 3 }),
+    body: JSON.stringify({ model: MODEL, messages, stream: true, logprobs: true, top_logprobs: 3, keep_alive: keep }),
     signal,
   });
   if (!response.ok || !response.body) throw new Error(await response.text());
