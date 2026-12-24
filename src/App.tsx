@@ -93,7 +93,10 @@ export default function App() {
   useEffect(() => {
     if (rings === "loading") return; // wait until Ollama has answered
     preload(keepAlive(settings.keep)).then(
-      () => setBoot(""),
+      async () => {
+        await checkLoaded();
+        setBoot("");
+      },
       (e) => setBoot(`Model did not load: ${e}`)
     );
   }, [rings]);
@@ -165,9 +168,6 @@ export default function App() {
     }).catch((e) => setNotice(`Memory unavailable: ${e}`));
   }, [boot, settings.memory]);
 
-  const asleep = !boot && !busy && !waking && loaded === null;
-  const shown: CoreState = waking ? "thinking" : asleep ? "sleeping" : state;
-  const label = waking ? "waking" : asleep ? "asleep" : state;
 
   async function toggleSleep() {
     setNotice("");
@@ -193,6 +193,9 @@ export default function App() {
 
   const [intro, setIntro] = useState(true);
   const rush = useRef(false);
+  const asleep = !boot && !intro && !busy && !waking && loaded === null;
+  const shown: CoreState = waking ? "thinking" : asleep ? "sleeping" : state;
+  const label = waking ? "waking" : asleep ? "asleep" : state;
 
   // The wake-up lasts about 6.5 seconds once the boot screen goes
   useEffect(() => {
@@ -469,7 +472,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.21
+          STELLA Terminal - v0.1.22
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

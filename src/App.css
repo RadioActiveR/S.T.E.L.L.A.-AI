@@ -258,12 +258,6 @@ th { color: var(--yellow); }
 .drawer header, .drawer ul button { color: #c9fbff; }
 .drawer input { border-color: #5fe3f0; }
 
-.restore button.icon { border-color: currentColor; background: rgba(5, 7, 3, 0.9); }
-.restore button[aria-label="Shut down STELLA"], .restore button.small { color: #ff6b5c; }
-.restore button[aria-label="Full screen (F11)"] { color: #5fe3f0; }
-.restore button[aria-label="Settings"] { color: #f1f3e8; }
-.restore button[aria-label="Focus mode"] { color: #c29bff; }
-
 .nap { display: inline-flex; align-items: center; gap: 8px; padding: 7px 20px; border-radius: 999px; color: #9dbbff; border: 1px solid #7aa2ff; background: #0a1330; }
 .nap.wake { color: #ffd479; border-color: #ffb02e; background: #2a1a00; }
 .nap svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
