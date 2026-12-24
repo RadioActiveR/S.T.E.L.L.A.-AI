@@ -440,7 +440,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.18
+          STELLA Terminal - v0.1.19
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

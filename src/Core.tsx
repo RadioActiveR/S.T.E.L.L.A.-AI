@@ -26,7 +26,7 @@ function ignite(t: number) {
 export type Pulse = { born: number; p: number; alts: number[] };
 
 const MOOD = {
-  sleeping: { color: "#b8651c", spin: 0.008, glow: 0.22, squeeze: 0.95, pulse: 0 },
+  sleeping: { color: "#a88a74", spin: 0.008, glow: 0.24, squeeze: 0.95, pulse: 0 },
   idle:     { color: "#ff8a1f", spin: 0.08, glow: 0.8, squeeze: 1.0,  pulse: 0 },
   thinking: { color: "#ffb02e", spin: 0.6,  glow: 1.1, squeeze: 0.86, pulse: 0.2 },
   speaking: { color: "#ffc247", spin: 0.22, glow: 1.0, squeeze: 1.03, pulse: 0 },
@@ -93,7 +93,7 @@ export default function Core({ state, weights, pulses, stage, awake, rush }: Pro
   const size = useThree((s) => s.size);
   const intro = useRef({ time: 0, last: 0, rate: 1, still: matchMedia("(prefers-reduced-motion: reduce)").matches });
   const heartColor = useRef(new THREE.Color(MOOD.idle.color));
-  const night = useRef(new THREE.Color("#3b62d9"));
+  const night = useRef(new THREE.Color("#7f93b0"));
   const roused = useRef(0);
   const before = useRef(state);
   const group = useRef<THREE.Group>(null);
@@ -211,7 +211,7 @@ export default function Core({ state, weights, pulses, stage, awake, rush }: Pro
       heart.current.rotation.y += delta * 0.5;
       const material = heart.current.material as THREE.MeshBasicMaterial;
       const asleep = state === "sleeping";
-      // Slow, dim blue standby breathing while asleep
+      // Slow, dim grey-blue standby breathing while asleep
       const breath = asleep ? 0.22 + 0.13 * Math.sin(t * 1.4) : 1;
       heartColor.current.lerp(asleep ? night.current : now.color, ease);
       const glow = ignite(run.time);

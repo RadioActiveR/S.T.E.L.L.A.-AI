@@ -8,12 +8,7 @@ export function CodeRain() {
     const canvas = ref.current!;
     const ctx = canvas.getContext("2d")!;
     let drops: number[] = [];
-    function draw() {
-      if (canvas.width !== innerWidth || canvas.height !== innerHeight) {
-        canvas.width = innerWidth;
-        canvas.height = innerHeight;
-        drops = Array.from({ length: Math.ceil(innerWidth / 18) }, () => Math.random() * 60);
-      }
+    function step() {
       // Fade old characters while keeping the canvas see-through
       ctx.globalCompositeOperation = "destination-out";
       ctx.fillStyle = "rgba(0,0,0,0.12)";
@@ -26,10 +21,20 @@ export function CodeRain() {
         drops[x] = y * 16 > canvas.height && Math.random() > 0.97 ? 0 : y + 1;
       });
     }
-    draw();
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(draw, 90);
-    return () => clearInterval(timer);
+    function resize() {
+      canvas.width = innerWidth;
+      canvas.height = innerHeight;
+      drops = Array.from({ length: Math.ceil(innerWidth / 18) }, () => Math.random() * 60);
+      for (let i = 0; i < 60; i++) step();
+    }
+    resize();
+    addEventListener("resize", resize);
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = still ? 0 : setInterval(step, 90);
+    return () => {
+      removeEventListener("resize", resize);
+      clearInterval(timer);
+    };
   }, []);
   return <canvas ref={ref} className="rain" aria-hidden="true" />;
 }
