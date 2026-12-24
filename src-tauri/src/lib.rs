@@ -44,6 +44,15 @@ fn export_chat(app: tauri::AppHandle, name: String, text: String) -> Result<Stri
 }
 
 #[tauri::command]
+fn save_backup(app: tauri::AppHandle, text: String) -> Result<String, String> {
+    let stamp = std::time::UNIX_EPOCH.elapsed().map_err(|e| e.to_string())?.as_secs();
+    let folder = app.path().download_dir().map_err(|e| e.to_string())?;
+    let file = folder.join(format!("STELLA backup {stamp}.json"));
+    std::fs::write(&file, text).map_err(|e| e.to_string())?;
+    Ok(file.display().to_string())
+}
+
+#[tauri::command]
 fn toggle_fullscreen(window: tauri::WebviewWindow) -> tauri::Result<bool> {
     let full = !window.is_fullscreen()?;
     window.set_fullscreen(full)?;
@@ -63,7 +72,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics, export_chat, toggle_fullscreen, quit, set_model])
+        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics, export_chat, save_backup, toggle_fullscreen, quit, set_model])
         .manage(Current(Mutex::new(MODEL.into())))
         .manage(metrics::Monitor::new())
         .setup(|app| {

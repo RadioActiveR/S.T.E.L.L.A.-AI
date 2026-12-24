@@ -97,7 +97,8 @@ export function loadSettings(): Settings {
   }
 }
 
-export function SettingsMenu({ settings, onChange, onClose, shown }: {
+export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onImport, status }: {
+  onExport: () => void; onImport: (file: File) => void; status: string;
   shown: boolean;
   settings: Settings; onChange: (s: Settings) => void; onClose: () => void;
 }) {
@@ -137,6 +138,18 @@ export function SettingsMenu({ settings, onChange, onClose, shown }: {
             onChange={(e) => onChange({ ...settings, refresh: Number(e.target.value) })} />
           <span>{(settings.refresh / 1000).toFixed(1)} seconds</span>
         </label>
+        <div className="backup">
+          <button onClick={onExport}>Export backup</button>
+          <label className="pick">
+            Import backup
+            <input type="file" accept=".json" onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) onImport(file);
+              e.target.value = "";
+            }} />
+          </label>
+        </div>
+        {status && <p role="status">{status}</p>}
         <button onClick={() => onChange(DEFAULTS)}>Return to defaults</button>
       </div>
     </div>

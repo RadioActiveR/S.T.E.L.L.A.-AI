@@ -8,6 +8,7 @@ import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import { isOwner, speakerLine, withoutTag } from "./prompt";
 import Reply, { IconButton, Time } from "./Message";
+import { makeBackup, restoreBackup } from "./backup";
 import { remember, recall } from "./memory";
 import { Alerts, Drawer, exportChat, loadSettings, keepAlive, SettingsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
 import "./App.css";
@@ -214,6 +215,28 @@ export default function App() {
     setTimeout(() => setIntro(false), 600);
   }
 
+  const [backupStatus, setBackupStatus] = useState("");
+
+  async function exportBackup() {
+    try {
+      const path = await invoke<string>("save_backup", { text: await makeBackup(settings) });
+      setBackupStatus(`Saved to ${path}`);
+    } catch (e) {
+      setBackupStatus(`Export failed: ${e}`);
+    }
+  }
+
+  async function importBackup(file: File) {
+    try {
+      const result = await restoreBackup(await file.text());
+      change({ ...DEFAULTS, ...settings, ...result.settings });
+      await refresh();
+      setBackupStatus(`Imported ${result.added} chats and your settings`);
+    } catch (e) {
+      setBackupStatus(`Import failed: ${e}`);
+    }
+  }
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -324,7 +347,7 @@ export default function App() {
       className={`hud ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
       style={{ "--chat": `${settings.width}px` } as React.CSSProperties}
     >
-      <SettingsMenu shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
+      <SettingsMenu onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
           <Core state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} />
@@ -446,7 +469,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.20
+          STELLA Terminal - v0.1.21
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">
