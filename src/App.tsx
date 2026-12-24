@@ -350,6 +350,8 @@ export default function App() {
       className={`hud ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
       style={{ "--chat": `${settings.width}px` } as React.CSSProperties}
     >
+      <CodeRain />
+      <div className="veil" aria-hidden="true" />
       <SettingsMenu onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
@@ -366,8 +368,6 @@ export default function App() {
         <Drawer shown={drawer} chats={chats} current={chatId.current} busy={busy} doomed={doomed}
           onOpen={(c) => { show(c.id, c.messages); setOpen(true); setDrawer(false); }}
           onDelete={remove} onExport={download} onClose={() => setDrawer(false)} />
-      <CodeRain />
-      <div className="veil" aria-hidden="true" />
       {/* Also stops clicks landing on panels that are not visible yet */}
       {!boot && intro && <div className="skipper" onClick={fastForward} />}
       {drawer && <div className="backdrop" onPointerDown={() => setDrawer(false)} />}
@@ -472,7 +472,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.22
+          STELLA Terminal - v0.1.23
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">
