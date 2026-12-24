@@ -68,7 +68,8 @@ pub fn run() {
         .manage(metrics::Monitor::new())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
-                window.maximize()?;
+                window.maximize()?; // where leaving full screen returns to
+                window.set_fullscreen(true)?;
             }
             Ok(())
         })

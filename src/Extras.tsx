@@ -107,7 +107,8 @@ export function SettingsMenu({ settings, onChange, onClose, shown }: {
   }, [shown]);
 
   return (
-    <div className={shown ? "modal shown" : "modal"} role="dialog" aria-label="Settings">
+    <div className={shown ? "modal shown" : "modal"} role="dialog" aria-label="Settings"
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div>
         <header>Settings <IconButton icon="close" label="Close" onClick={onClose} /></header>
         <label>

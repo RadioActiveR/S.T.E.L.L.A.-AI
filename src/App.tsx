@@ -23,7 +23,7 @@ export default function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [menu, setMenu] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useState(true);
   const [leaving, setLeaving] = useState(false);
   const [file, setFile] = useState<Message["file"]>();
   const picker = useRef<HTMLInputElement>(null);
@@ -190,6 +190,30 @@ export default function App() {
     if (!boot && loaded && !busy) preload(keepAlive(settings.keep)).catch(() => {});
   }, [settings.keep]);
 
+  const [intro, setIntro] = useState(true);
+  const rush = useRef(false);
+
+  // The wake-up lasts about 6.5 seconds once the boot screen goes
+  useEffect(() => {
+    if (boot) return;
+    const timer = setTimeout(() => setIntro(false), 6500);
+    return () => clearTimeout(timer);
+  }, [boot]);
+
+  // Speeds everything up to finish in half a second, with no jumps
+  function fastForward() {
+    if (rush.current) return;
+    rush.current = true;
+    for (const animation of document.getAnimations()) {
+      const name = (animation as CSSAnimation).animationName;
+      const end = Number(animation.effect?.getComputedTiming().endTime);
+      if (name?.startsWith("from-")) {
+        animation.updatePlaybackRate(Math.max(1, (end - Number(animation.currentTime)) / 500));
+      }
+    }
+    setTimeout(() => setIntro(false), 600);
+  }
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -303,7 +327,7 @@ export default function App() {
       <SettingsMenu shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
-          <Core state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} />
+          <Core state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} />
           <EffectComposer>
             <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
           </EffectComposer>
@@ -317,6 +341,9 @@ export default function App() {
           onOpen={(c) => { show(c.id, c.messages); setOpen(true); setDrawer(false); }}
           onDelete={remove} onExport={download} onClose={() => setDrawer(false)} />
       <CodeRain />
+      {/* Also stops clicks landing on panels that are not visible yet */}
+      {!boot && intro && <div className="skipper" onClick={fastForward} />}
+      {drawer && <div className="backdrop" onPointerDown={() => setDrawer(false)} />}
       <div className={boot ? "boot" : "boot gone"} role="status">
           <h2>STELLA boot sequence</h2>
           <div className="loader" aria-hidden="true" />
@@ -413,7 +440,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.17
+          STELLA Terminal - v0.1.18
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

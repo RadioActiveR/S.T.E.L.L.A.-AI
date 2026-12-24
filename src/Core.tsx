@@ -6,6 +6,23 @@ export type CoreState = "idle" | "thinking" | "speaking" | "error" | "sleeping";
 
 const LAYERS = 32;
 
+// Wake-up timeline in seconds
+const RINGS_AT = 2.8;
+const SLIDE_AT = 4.5;
+const SLIDE_FOR = 1.2;
+const END = SLIDE_AT + SLIDE_FOR;
+
+const ramp = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
+
+// Brightness of the centre as it ignites: darkness, ember, flicker, slow swell, flare
+function ignite(t: number) {
+  if (t < 0.4) return 0;
+  if (t < 0.9) return 0.14 * ramp(t, 0.4, 0.9);
+  if (t < 1.4) return Math.random() > 0.8 ? 0.05 : 0.14 + Math.random() * 0.04;
+  if (t < 2.5) return 0.16 + 0.84 * ramp(t, 1.4, 2.5) ** 2;
+  return 1 + 0.8 * Math.sin(Math.PI * ramp(t, 2.5, 2.9));
+}
+
 export type Pulse = { born: number; p: number; alts: number[] };
 
 const MOOD = {
@@ -51,10 +68,10 @@ function makeRing(radius: number, values?: number[]) {
   return geometry;
 }
 
-type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean };
+type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean; rush: { current: boolean } };
 const UNSURE = new THREE.Color("#6dff8b");
 
-export default function Core({ state, weights, pulses, stage, awake }: Props) {
+export default function Core({ state, weights, pulses, stage, awake, rush }: Props) {
   const rings = useMemo(
     () => {
       // Scale across all layers so they can be compared
@@ -74,7 +91,9 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
   // Keeps the whole core inside its space at any window size
   const viewport = useThree((s) => s.viewport);
   const size = useThree((s) => s.size);
-  const woke = useRef(0);
+  const intro = useRef({ time: 0, last: 0, rate: 1, still: matchMedia("(prefers-reduced-motion: reduce)").matches });
+  const heartColor = useRef(new THREE.Color(MOOD.idle.color));
+  const night = useRef(new THREE.Color("#3b62d9"));
   const roused = useRef(0);
   const before = useRef(state);
   const group = useRef<THREE.Group>(null);
@@ -131,7 +150,14 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
     const clockNow = performance.now() / 1000;
     pulses.current = pulses.current.filter((p) => clockNow - p.born < 1);
 
-    if (awake && !woke.current) woke.current = clockNow;
+    // The wake-up has its own clock, so a click can fast-forward it
+    const run = intro.current;
+    if (awake) {
+      if (run.still) run.time = END;
+      if (rush.current && run.rate === 1) run.rate = Math.max(1, (END - run.time) / 0.5);
+      if (run.last) run.time = Math.min(END + 1, run.time + (clockNow - run.last) * run.rate);
+      run.last = clockNow;
+    }
     if (before.current === "sleeping" && state !== "sleeping") roused.current = clockNow;
     before.current = state;
     fork(clockNow);
@@ -139,7 +165,7 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
     lines.current.forEach((line, i) => {
       if (!line) return;
       // Wake-up: rings light one by one, flickering as they catch
-      const age = woke.current ? clockNow - woke.current - 0.6 - i * 0.045 : -1;
+      const age = run.time - RINGS_AT - i * 0.045;
       let lit = age < 0 ? 0 : age > 0.3 ? 1 : Math.random();
       // Waking from sleep relights the rings one by one
       const again = roused.current ? clockNow - roused.current - i * 0.045 : 1;
@@ -166,7 +192,7 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
       if (box) {
         const unit = viewport.width / size.width;
         // Wake-up starts mid-window, then slides into place once the rings are lit
-        const slide = woke.current ? Math.min(1, Math.max(0, (clockNow - woke.current - 2.3) / 0.5)) : 0;
+        const slide = ramp(run.time, SLIDE_AT, SLIDE_AT + SLIDE_FOR);
         const k = slide * slide * (3 - 2 * slide);
         const mix = (from: number, to: number) => from + (to - from) * k;
         group.current.position.set(
@@ -184,10 +210,13 @@ export default function Core({ state, weights, pulses, stage, awake }: Props) {
       heart.current.rotation.x += delta * now.spin * 2;
       heart.current.rotation.y += delta * 0.5;
       const material = heart.current.material as THREE.MeshBasicMaterial;
-      const rise = woke.current ? Math.min(1, (clockNow - woke.current) / 0.8) : 0;
-      // Slow standby breathing while asleep
-      const breath = state === "sleeping" ? 0.45 + 0.3 * Math.sin(t * 1.4) : 1;
-      material.color.copy(now.color).multiplyScalar(2.5 * flicker * rise * breath);
+      const asleep = state === "sleeping";
+      // Slow, dim blue standby breathing while asleep
+      const breath = asleep ? 0.22 + 0.13 * Math.sin(t * 1.4) : 1;
+      heartColor.current.lerp(asleep ? night.current : now.color, ease);
+      const glow = ignite(run.time);
+      material.color.copy(heartColor.current).multiplyScalar(2.5 * flicker * glow * breath);
+      heart.current.scale.setScalar(0.6 + 0.4 * ramp(run.time, 0.4, 2.5));
     }
   });
 
