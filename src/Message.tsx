@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 const PATHS = {
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
@@ -51,13 +51,52 @@ const inline = (text: string) =>
     : <strong key={i}>{part.slice(2, -2)}</strong>
   );
 
+const cells = (row: string) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+
+// Tables and headings; everything else stays as plain paragraphs
+function blocks(text: string) {
+  const lines = text.split("\n");
+  const out: ReactNode[] = [];
+  let plain: string[] = [];
+  const flush = () => {
+    const joined = plain.join("\n").trim();
+    if (joined) out.push(<p key={out.length}>{inline(joined)}</p>);
+    plain = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const heading = lines[i].match(/^#{1,4}\s+(.*)/);
+    if (lines[i].trim().startsWith("|") && /^[\s|:-]*-[\s|:-]*$/.test(lines[i + 1] ?? "")) {
+      flush();
+      const head = cells(lines[i]);
+      const rows: string[][] = [];
+      for (i += 2; lines[i]?.trim().startsWith("|"); i++) rows.push(cells(lines[i]));
+      i--;
+      out.push(
+        <div key={out.length} className="table">
+          <table>
+            <thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead>
+            <tbody>{rows.map((r, n) => <tr key={n}>{r.map((c, k) => <td key={k}>{inline(c)}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      );
+    } else if (heading) {
+      flush();
+      out.push(<h3 key={out.length}>{inline(heading[1])}</h3>);
+    } else {
+      plain.push(lines[i]);
+    }
+  }
+  flush();
+  return out;
+}
+
 export default function Reply({ text, at, onRetry }: { text: string; at?: number; onRetry?: () => void }) {
   // Every second piece between ``` fences is code, even while still streaming
   const parts = text.split("```");
   return (
     <div className="reply msg">
       {parts.map((part, i) => {
-        if (i % 2 === 0) return part.trim() && <p key={i}>{inline(part.trim())}</p>;
+        if (i % 2 === 0) return <div key={i}>{blocks(part)}</div>;
         const newline = part.indexOf("\n");
         const language = part.slice(0, Math.max(0, newline)).trim();
         const code = part.slice(newline + 1).replace(/\n$/, "");

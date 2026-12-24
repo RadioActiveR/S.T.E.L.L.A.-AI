@@ -6,6 +6,7 @@ import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, setModel, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
+import { isOwner } from "./prompt";
 import Reply, { IconButton, Time } from "./Message";
 import { remember, recall } from "./memory";
 import { Alerts, Drawer, exportChat, loadSettings, SettingsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
@@ -191,9 +192,11 @@ export default function App() {
   async function send(redo?: Message[]) {
     const text = draft.trim();
     if (busy || (!redo && !text && !file)) return;
-    if (!redo && text.startsWith("/")) return command(text.toLowerCase());
+    const body = text.replace(/^r>\s*/i, "");
+    if (!redo && body.startsWith("/")) return command(body.toLowerCase());
+    if (!redo && !body && !file) return;
     setNotice("");
-    const history: Message[] = redo ?? [...messages, { role: "user", content: text || `Look at ${file?.name}`, time: Date.now(), file }];
+    const history: Message[] = redo ?? [...messages, { role: "user", content: body ? text : `${isOwner(text) ? "r> " : ""}Look at ${file?.name}`, time: Date.now(), file }];
     let reply = "";
     let answered = 0;
     setMessages(history);
@@ -207,8 +210,10 @@ export default function App() {
     await save(history);
 
     try {
-      const notes = settings.memory
-        ? await recall(history[history.length - 1].content, chatId.current).catch(() => [])
+      const question = history[history.length - 1].content;
+      // Guests never get excerpts from past chats
+      const notes = settings.memory && isOwner(question)
+        ? await recall(question, chatId.current).catch(() => [])
         : [];
       setRecalled(notes);
       const system = notes.length
@@ -360,14 +365,14 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.15
+          STELLA Terminal - v0.1.16
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">
           {messages.map((m, i) =>
             m.role === "user" ? (
               <div key={i} className="msg">
-                <p className="user">{"> "}{m.content}</p>
+                <p className="user">{isOwner(m.content) ? "" : "> "}{m.content}</p>
                 {m.file && <p className="file">Attached: {m.file.name}</p>}
                 <Time at={m.time} />
               </div>

@@ -209,3 +209,9 @@ button:active:not(:disabled) { scale: 0.93; filter: grayscale(0.8) brightness(0.
 .boot .loader { margin: 32px 0; flex: none; }
 .attached { display: flex; align-items: center; justify-content: space-between; margin: 0 10px; padding: 4px 10px; border: 1px solid var(--line); color: var(--yellow); }
 .log p.file { margin: 2px 0; font-size: 0.8rem; color: var(--yellow); }
+
+.table { overflow-x: auto; }
+table { border-collapse: collapse; margin: 6px 0; }
+th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+th { color: var(--yellow); }
+.reply h3 { margin: 10px 0 4px; font-size: 1rem; color: var(--yellow); }

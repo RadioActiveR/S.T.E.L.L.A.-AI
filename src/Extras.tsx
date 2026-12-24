@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IconButton } from "./Message";
 import { listModels } from "./ollama";
+import { SYSTEM_PROMPT } from "./prompt";
 import type { Chat } from "./history";
 
 export const HELP = `/new    start a new chat
@@ -69,7 +70,7 @@ export function Drawer({ chats, current, busy, doomed, onOpen, onDelete, onExpor
 }
 
 export const DEFAULTS = {
-  prompt: "You are STELLA, a helpful, concise assistant.",
+  prompt: SYSTEM_PROMPT,
   refresh: 500,
   width: 380,
   model: "mannix/llama3.1-8b-lexi",
@@ -81,7 +82,10 @@ export function loadSettings(): Settings {
   try {
     const old = localStorage.getItem("prompt"); // from earlier versions
     const saved = JSON.parse(localStorage.getItem("settings") ?? "{}");
-    return { ...DEFAULTS, ...(old === null ? {} : { prompt: old }), ...saved };
+    const merged = { ...DEFAULTS, ...(old === null ? {} : { prompt: old }), ...saved };
+    // Upgrade the old one-line default, but keep a prompt you wrote yourself
+    if (merged.prompt === "You are STELLA, a helpful, concise assistant.") merged.prompt = SYSTEM_PROMPT;
+    return merged;
   } catch {
     return DEFAULTS;
   }
@@ -108,7 +112,7 @@ export function SettingsMenu({ settings, onChange, onClose, shown }: {
         </label>
         <label className="check">
           <input type="checkbox" checked={settings.memory} onChange={(e) => onChange({ ...settings, memory: e.target.checked })} />
-          Remember past chats (adds matching excerpts after your system prompt)
+          Remember past chats (only for messages starting with r&gt;)
         </label>
         <label>
           System prompt
