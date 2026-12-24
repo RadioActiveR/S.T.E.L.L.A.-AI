@@ -251,3 +251,29 @@ th { color: var(--yellow); }
   .crown { padding-top: 40px; gap: 10px; margin-bottom: 10px; }
   .emblem { width: 96px; height: 96px; }
 }
+
+.chats.new { color: var(--green); border-color: var(--green); background: #04210f; }
+.chats.saved { color: #5fe3f0; border-color: #5fe3f0; background: #032124; }
+.drawer { background: #041f23; border-color: #5fe3f0; }
+.drawer header, .drawer ul button { color: #c9fbff; }
+.drawer input { border-color: #5fe3f0; }
+
+.restore button.icon { border-color: currentColor; background: rgba(5, 7, 3, 0.9); }
+.restore button[aria-label="Shut down STELLA"], .restore button.small { color: #ff6b5c; }
+.restore button[aria-label="Full screen (F11)"] { color: #5fe3f0; }
+.restore button[aria-label="Settings"] { color: #f1f3e8; }
+.restore button[aria-label="Focus mode"] { color: #c29bff; }
+
+.nap { display: inline-flex; align-items: center; gap: 8px; padding: 7px 20px; border-radius: 999px; color: #9dbbff; border: 1px solid #7aa2ff; background: #0a1330; }
+.nap.wake { color: #ffd479; border-color: #ffb02e; background: #2a1a00; }
+.nap svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* Near-black until the rings start to form */
+.veil { position: fixed; inset: 0; background: #010201; pointer-events: none; opacity: 0; }
+.booting > .veil { opacity: 1; }
+.booting > .visor { opacity: 0; }
+.awake > .veil { animation: from-black 1.5s ease 2.8s backwards; }
+.awake > .visor { animation: from-nothing 1.5s ease 2.8s backwards; }
+@keyframes from-black { from { opacity: 1; } }
+@keyframes from-nothing { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .awake > .veil, .awake > .visor { animation: none; } }

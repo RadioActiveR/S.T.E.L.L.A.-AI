@@ -47,7 +47,7 @@ export async function chat(
 ): Promise<Stats | null> {
   const response = await fetch("http://localhost:11434/api/chat", {
     method: "POST",
-    body: JSON.stringify({ model: MODEL, messages, stream: true, logprobs: true, top_logprobs: 3, keep_alive: keep }),
+    body: JSON.stringify({ model: MODEL, messages, stream: true, logprobs: true, top_logprobs: 3, keep_alive: keep, options: { temperature: 0.5 } }),
     signal,
   });
   if (!response.ok || !response.body) throw new Error(await response.text());

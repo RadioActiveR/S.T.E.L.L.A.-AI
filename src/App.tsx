@@ -341,6 +341,7 @@ export default function App() {
           onOpen={(c) => { show(c.id, c.messages); setOpen(true); setDrawer(false); }}
           onDelete={remove} onExport={download} onClose={() => setDrawer(false)} />
       <CodeRain />
+      <div className="veil" aria-hidden="true" />
       {/* Also stops clicks landing on panels that are not visible yet */}
       {!boot && intro && <div className="skipper" onClick={fastForward} />}
       {drawer && <div className="backdrop" onPointerDown={() => setDrawer(false)} />}
@@ -355,8 +356,8 @@ export default function App() {
 
       <aside className="left">
         <h1>S.T.E.L.L.A.</h1>
-        <button className="chats" disabled={busy} onClick={() => { show(Date.now(), []); setOpen(true); }}>New chat</button>
-        <button className="chats" onClick={() => setDrawer(true)}>Saved chats ({chats.length})</button>
+        <button className="chats new" disabled={busy} onClick={() => { show(Date.now(), []); setOpen(true); }}>New chat</button>
+        <button className="chats saved" onClick={() => setDrawer(true)}>Saved chats ({chats.length})</button>
         <SystemPanels onReading={setReading} refresh={settings.refresh} />
       </aside>
 
@@ -378,7 +379,12 @@ export default function App() {
             {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
           </div>
           <div className={`emblem ${shown}`}><span>{label}</span></div>
-          <button className="small nap" disabled={busy || waking || !!boot || loaded === undefined} onClick={toggleSleep}>
+          <button className={asleep ? "nap wake" : "nap"} disabled={busy || waking || !!boot || loaded === undefined} onClick={toggleSleep}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={asleep
+                ? "M12 8a4 4 0 1 0 .1 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"
+                : "M20 14.5A8.5 8.5 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.5z"} />
+            </svg>
             {asleep ? "Wake" : "Sleep"}
           </button>
         </div>
@@ -440,7 +446,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.19
+          STELLA Terminal - v0.1.20
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">
