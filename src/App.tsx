@@ -24,6 +24,8 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [full, setFull] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [file, setFile] = useState<Message["file"]>();
+  const picker = useRef<HTMLInputElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [recalled, setRecalled] = useState<string[]>([]);
   setModel(settings.model);
@@ -121,6 +123,16 @@ export default function App() {
     }
   }
 
+  const LIMIT = 8000; // characters, so the file fits in the model's context
+
+  async function attach(picked?: File) {
+    if (!picked) return;
+    const text = await picked.text();
+    if (text.includes("\0")) return setNotice(`${picked.name} is not a text file`);
+    setFile({ name: picked.name, text: text.slice(0, LIMIT) });
+    setNotice(text.length > LIMIT ? `${picked.name} is long, so only the first ${LIMIT} characters are attached` : "");
+  }
+
   function command(name: string) {
     setDraft("");
     if (name === "/new") show(Date.now(), []);
@@ -178,14 +190,17 @@ export default function App() {
 
   async function send(redo?: Message[]) {
     const text = draft.trim();
-    if (busy || (!redo && !text)) return;
+    if (busy || (!redo && !text && !file)) return;
     if (!redo && text.startsWith("/")) return command(text.toLowerCase());
     setNotice("");
-    const history: Message[] = redo ?? [...messages, { role: "user", content: text, time: Date.now() }];
+    const history: Message[] = redo ?? [...messages, { role: "user", content: text || `Look at ${file?.name}`, time: Date.now(), file }];
     let reply = "";
     let answered = 0;
     setMessages(history);
-    if (!redo) setDraft("");
+    if (!redo) {
+      setDraft("");
+      setFile(undefined);
+    }
     setError("");
     setState("thinking");
     abort.current = new AbortController();
@@ -201,7 +216,9 @@ export default function App() {
         : settings.prompt;
       if (abort.current.signal.aborted) return setState("idle");
       const result = await chat(
-        [{ role: "system", content: system }, ...history],
+        [{ role: "system", content: system }, ...history.map((m) =>
+          m.file ? { ...m, content: `${m.content}\n\nAttached file ${m.file.name}:\n${m.file.text}` } : m
+        )],
         (token, odds) => {
           reply += token;
           answered ||= Date.now();
@@ -343,7 +360,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.14
+          STELLA Terminal - v0.1.15
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">
@@ -351,6 +368,7 @@ export default function App() {
             m.role === "user" ? (
               <div key={i} className="msg">
                 <p className="user">{"> "}{m.content}</p>
+                {m.file && <p className="file">Attached: {m.file.name}</p>}
                 <Time at={m.time} />
               </div>
             ) : (
@@ -365,7 +383,17 @@ export default function App() {
           {error && <p role="alert">{error}</p>}
           <div ref={end} />
         </div>
+        {file && (
+          <div className="attached">
+            {file.name}
+            <IconButton icon="close" label="Remove file" onClick={() => setFile(undefined)} />
+          </div>
+        )}
         <div className="input">
+          <input ref={picker} type="file" hidden
+            accept=".txt,.md,.csv,.json,.log,.js,.ts,.tsx,.jsx,.py,.rs,.html,.css,.bat,.c,.cpp,.java,.cs,.xml,.yml,.yaml,.toml,.ini"
+            onChange={(e) => { attach(e.target.files?.[0]); e.target.value = ""; }} />
+          <IconButton icon="attach" label="Attach a text file" onClick={() => picker.current?.click()} />
           <input
             autoFocus
             value={draft}

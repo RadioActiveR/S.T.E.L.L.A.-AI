@@ -12,6 +12,7 @@ const PATHS = {
   focus: "M2 12c5-9 15-9 20 0-5 9-15 9-20 0M12 9a3 3 0 1 0 .1 0",
   fullscreen: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   windowed: "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5",
+  attach: "M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8",
   power: "M12 3v9M7 6a8 8 0 1 0 10 0",
 };
 

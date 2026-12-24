@@ -10,7 +10,7 @@ export async function listModels(): Promise<string[]> {
     .filter((name: string) => !name.includes("embed"));
 }
 
-export type Message = { role: "system" | "user" | "assistant"; content: string; time?: number };
+export type Message = { role: "system" | "user" | "assistant"; content: string; time?: number; file?: { name: string; text: string } };
 export type Stats = { speed: number; context: number };
 
 export type Odds = { token: string; logprob: number; top_logprobs?: { token: string; logprob: number }[] };

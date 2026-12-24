@@ -205,3 +205,7 @@ button:active:not(:disabled) { scale: 0.93; filter: grayscale(0.8) brightness(0.
 
 .modal label.check { display: flex; align-items: center; gap: 8px; }
 .modal label.check input { flex: none; }
+
+.boot .loader { margin: 32px 0; flex: none; }
+.attached { display: flex; align-items: center; justify-content: space-between; margin: 0 10px; padding: 4px 10px; border: 1px solid var(--line); color: var(--yellow); }
+.log p.file { margin: 2px 0; font-size: 0.8rem; color: var(--yellow); }
