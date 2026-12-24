@@ -202,3 +202,6 @@ button:active:not(:disabled) { scale: 0.93; filter: grayscale(0.8) brightness(0.
 @keyframes from-left { from { translate: -60px; opacity: 0; } }
 @keyframes from-right { from { translate: 60px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .awake > aside { animation: none; } .modal, .drawer, .modal > div, .boot { transition: none; } }
+
+.modal label.check { display: flex; align-items: center; gap: 8px; }
+.modal label.check input { flex: none; }

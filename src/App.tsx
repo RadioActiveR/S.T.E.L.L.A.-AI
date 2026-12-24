@@ -3,10 +3,11 @@ import { Canvas } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import { invoke } from "@tauri-apps/api/core";
 import Core, { type CoreState, type Pulse } from "./Core";
-import { chat, modelPath, preload, MODEL, type Message, type Stats, type Odds } from "./ollama";
+import { chat, modelPath, preload, setModel, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import Reply, { IconButton, Time } from "./Message";
+import { remember, recall } from "./memory";
 import { Alerts, Drawer, exportChat, loadSettings, SettingsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
 import "./App.css";
 
@@ -24,6 +25,8 @@ export default function App() {
   const [full, setFull] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const [recalled, setRecalled] = useState<string[]>([]);
+  setModel(settings.model);
   const toggleFull = () => invoke<boolean>("toggle_fullscreen").then(setFull);
   const [doomed, setDoomed] = useState(0);
   const [weights, setWeights] = useState<number[][]>([]);
@@ -52,20 +55,31 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    setRings("loading");
+    invoke("set_model", { name: settings.model });
     // Retries while Ollama is still starting
     async function load(tries: number) {
       try {
         const layers = await invoke<number[][]>("layer_weights", { path: await modelPath() });
         if (!layers.length) throw new Error("No layer weights found");
+        if (cancelled) return;
         setWeights(layers);
         setRings(`${layers.length} real layers`);
       } catch (e) {
+        if (cancelled) return;
         if (tries > 0) setTimeout(() => load(tries - 1), 1500);
-        else setRings(`placeholder (${e})`);
+        else {
+          setWeights([]);
+          setRings(`placeholder (${e})`);
+        }
       }
     }
     load(5);
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.model]);
 
   const [boot, setBoot] = useState("Loading model into memory");
   useEffect(() => {
@@ -125,6 +139,14 @@ export default function App() {
   const resize = (width: number) =>
     change({ ...settings, width: Math.round(Math.max(300, Math.min(width, innerWidth * 0.45))) });
 
+  // Indexes chats saved before memory existed
+  useEffect(() => {
+    if (boot || !settings.memory) return;
+    listChats().then(async (all) => {
+      for (const c of all) await remember(c.id, c.messages);
+    }).catch((e) => setNotice(`Memory unavailable: ${e}`));
+  }, [boot, settings.memory]);
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -136,6 +158,7 @@ export default function App() {
     setError("");
     setNotice("");
     setStats(null);
+    setRecalled([]);
     setState("idle");
   }
 
@@ -169,8 +192,16 @@ export default function App() {
     await save(history);
 
     try {
+      const notes = settings.memory
+        ? await recall(history[history.length - 1].content, chatId.current).catch(() => [])
+        : [];
+      setRecalled(notes);
+      const system = notes.length
+        ? `${settings.prompt}\n\nExcerpts from earlier chats. Use them only if relevant:\n${notes.join("\n---\n")}`
+        : settings.prompt;
+      if (abort.current.signal.aborted) return setState("idle");
       const result = await chat(
-        [{ role: "system", content: settings.prompt }, ...history],
+        [{ role: "system", content: system }, ...history],
         (token, odds) => {
           reply += token;
           answered ||= Date.now();
@@ -197,7 +228,12 @@ export default function App() {
       setState("error");
     } finally {
       // Also keeps a partial reply if you press Stop
-      if (reply) await save([...history, { role: "assistant", content: reply, time: answered }]);
+      if (reply) {
+        const full: Message[] = [...history, { role: "assistant", content: reply, time: answered }];
+        const id = chatId.current;
+        await save(full);
+        if (settings.memory) remember(id, full).catch((e) => setNotice(`Memory unavailable: ${e}`));
+      }
     }
   }
 
@@ -279,6 +315,11 @@ export default function App() {
               : "not loaded"}
           </dd>
         </Panel>
+        {recalled.length > 0 && (
+          <Panel title="Recalled from past chats">
+            {recalled.map((r) => <dd key={r}>{r.slice(0, 90)}</dd>)}
+          </Panel>
+        )}
         {doubt && (
           <Panel title="Last unsure choice">
             {doubt.top_logprobs?.map((t) => (
@@ -302,7 +343,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.13
+          STELLA Terminal - v0.1.14
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

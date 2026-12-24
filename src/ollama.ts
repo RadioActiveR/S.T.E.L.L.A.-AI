@@ -1,4 +1,14 @@
-export const MODEL = "mannix/llama3.1-8b-lexi";
+export let MODEL = "mannix/llama3.1-8b-lexi";
+export const setModel = (name: string) => {
+  MODEL = name;
+};
+
+export async function listModels(): Promise<string[]> {
+  const data = await (await fetch("http://localhost:11434/api/tags")).json();
+  return data.models
+    .map((m: { name: string }) => m.name.replace(/:latest$/, ""))
+    .filter((name: string) => !name.includes("embed"));
+}
 
 export type Message = { role: "system" | "user" | "assistant"; content: string; time?: number };
 export type Stats = { speed: number; context: number };

@@ -13,6 +13,19 @@ const NO_WINDOW: u32 = 0x0800_0000;
 // Holds the server only if STELLA started it
 struct Server(Mutex<Option<Child>>);
 
+// The model to unload on exit
+struct Current(Mutex<String>);
+
+#[tauri::command]
+fn set_model(current: tauri::State<'_, Current>, name: String) {
+    if let Ok(mut old) = current.0.lock() {
+        if *old != name {
+            let _ = ollama(&["stop", &old]).spawn();
+            *old = name;
+        }
+    }
+}
+
 fn ollama(args: &[&str]) -> Command {
     let mut command = Command::new("ollama");
     command.args(args).creation_flags(NO_WINDOW);
@@ -50,7 +63,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics, export_chat, toggle_fullscreen, quit])
+        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics, export_chat, toggle_fullscreen, quit, set_model])
+        .manage(Current(Mutex::new(MODEL.into())))
         .manage(metrics::Monitor::new())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
@@ -63,7 +77,10 @@ pub fn run() {
         .expect("error while building STELLA")
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                let _ = ollama(&["stop", MODEL]).status(); // free the memory
+                // Free the memory
+                let model = app.state::<Current>().0.lock().map(|m| m.clone()).unwrap_or_default();
+                let _ = ollama(&["stop", &model]).status();
+                let _ = ollama(&["stop", "nomic-embed-text"]).status();
                 if let Some(mut child) = app.state::<Server>().0.lock().unwrap().take() {
                     let _ = child.kill();
                 }

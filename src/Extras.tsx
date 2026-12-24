@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IconButton } from "./Message";
+import { listModels } from "./ollama";
 import type { Chat } from "./history";
 
 export const HELP = `/new    start a new chat
@@ -71,6 +72,8 @@ export const DEFAULTS = {
   prompt: "You are STELLA, a helpful, concise assistant.",
   refresh: 500,
   width: 380,
+  model: "mannix/llama3.1-8b-lexi",
+  memory: true,
 };
 export type Settings = typeof DEFAULTS;
 
@@ -88,10 +91,25 @@ export function SettingsMenu({ settings, onChange, onClose, shown }: {
   shown: boolean;
   settings: Settings; onChange: (s: Settings) => void; onClose: () => void;
 }) {
+  const [models, setModels] = useState<string[]>([]);
+  useEffect(() => {
+    if (shown) listModels().then(setModels, () => setModels([]));
+  }, [shown]);
+
   return (
     <div className={shown ? "modal shown" : "modal"} role="dialog" aria-label="Settings">
       <div>
         <header>Settings <IconButton icon="close" label="Close" onClick={onClose} /></header>
+        <label>
+          Model
+          <select value={settings.model} onChange={(e) => onChange({ ...settings, model: e.target.value })}>
+            {[...new Set([settings.model, ...models])].map((m) => <option key={m}>{m}</option>)}
+          </select>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.memory} onChange={(e) => onChange({ ...settings, memory: e.target.checked })} />
+          Remember past chats (adds matching excerpts after your system prompt)
+        </label>
         <label>
           System prompt
           <textarea rows={8} value={settings.prompt} onChange={(e) => onChange({ ...settings, prompt: e.target.value })} />
