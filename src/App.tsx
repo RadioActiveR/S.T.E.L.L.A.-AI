@@ -8,7 +8,7 @@ import { DiagramCore, type LayerSample } from "./Diagram";
 import { Explorer } from "./Explorer";
 import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, unload, setModel, modelInfo, type ModelInfo, MODEL, type Message, type Stats, type Odds } from "./ollama";
-import { listChats, saveChat, deleteChat, type Chat } from "./history";
+import { listChats, saveChat, deleteChat, renameChat, pinChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import { isOwner, speakerLine, withoutTag } from "./prompt";
 import { readAttachment, TYPES } from "./attachments";
@@ -521,7 +521,9 @@ export default function App() {
       )}
         <Drawer shown={drawer} chats={chats} current={chatId.current} busy={busy} doomed={doomed}
           onOpen={(c) => { show(c.id, c.messages); setOpen(true); setDrawer(false); }}
-          onDelete={remove} onExport={download} onClose={() => setDrawer(false)} />
+          onDelete={remove} onExport={download} onClose={() => setDrawer(false)}
+          onRename={(id, title) => renameChat(id, title).then(refresh)}
+          onPin={(c) => pinChat(c.id, !c.pinned).then(refresh)} />
       {/* Also stops clicks landing on panels that are not visible yet */}
       {!boot && intro && <div className="skipper" onClick={fastForward} />}
       {(drawer || library) && <div className="backdrop" onPointerDown={() => { setDrawer(false); setLibrary(false); }} />}
@@ -632,7 +634,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.31
+          STELLA Terminal - v0.1.32
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}

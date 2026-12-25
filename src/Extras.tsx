@@ -43,10 +43,22 @@ type Props = {
   chats: Chat[]; current: number; busy: boolean; doomed: number;
   onOpen: (chat: Chat) => void; onDelete: (id: number) => void;
   onExport: (chat: Chat) => void; onClose: () => void; shown: boolean;
+  onRename: (id: number, title: string) => void; onPin: (chat: Chat) => void;
 };
 
-export function Drawer({ chats, current, busy, doomed, onOpen, onDelete, onExport, onClose, shown }: Props) {
+export function Drawer({ chats, current, busy, doomed, onOpen, onDelete, onExport, onClose, shown, onRename, onPin }: Props) {
   const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<{ id: number; title: string } | null>(null);
+
+  useEffect(() => {
+    if (!shown) setEditing(null);
+  }, [shown]);
+
+  function finish() {
+    const title = editing?.title.trim();
+    if (editing && title) onRename(editing.id, title);
+    setEditing(null);
+  }
   const wanted = query.toLowerCase();
   const found = chats.filter((c) => c.messages.some((m) => m.content.toLowerCase().includes(wanted)));
 
@@ -57,7 +69,26 @@ export function Drawer({ chats, current, busy, doomed, onOpen, onDelete, onExpor
       <ul>
         {found.map((c) => (
           <li key={c.id} className={c.id === current ? "current" : ""}>
-            <button disabled={busy} onClick={() => onOpen(c)}>{c.title}</button>
+            <span className={c.pinned ? "pinned" : ""}>
+              <IconButton icon="pin" label={c.pinned ? "Unpin" : "Pin to top"} onClick={() => onPin(c)} />
+            </span>
+            {editing?.id === c.id ? (
+              <input
+                autoFocus aria-label="Chat name" maxLength={60} value={editing.title}
+                onChange={(e) => setEditing({ id: c.id, title: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") finish();
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setEditing(null);
+                  }
+                }}
+                onBlur={finish}
+              />
+            ) : (
+              <button className="title" disabled={busy} title={c.title} onClick={() => onOpen(c)}>{c.title}</button>
+            )}
+            <IconButton icon="edit" label="Rename" onClick={() => setEditing({ id: c.id, title: c.title })} />
             <IconButton icon="download" label="Export" onClick={() => onExport(c)} />
             <button disabled={busy} aria-label="Delete chat" onClick={() => onDelete(c.id)}>
               {doomed === c.id ? "Sure?" : "×"}

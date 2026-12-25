@@ -321,3 +321,11 @@ th { color: var(--yellow); }
   font-size: 1.4rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--green);
   background: rgba(2, 20, 8, 0.85); border: 2px dashed var(--green); border-radius: 40px;
 }
+
+.drawer:not(.knowledge) { width: 360px; }
+.drawer li { align-items: center; }
+.drawer li button.icon { flex: none; }
+.drawer li button.title, .drawer li input { flex: 1; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.drawer li.current button.title { border-color: var(--green); }
+.pinned button.icon { color: var(--yellow); }
+.pinned svg { fill: currentColor; }

@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import type { Message } from "./ollama";
 
-export type Chat = { id: number; title: string; updated: number; messages: Message[] };
+export type Chat = { id: number; title: string; updated: number; messages: Message[]; renamed?: boolean; pinned?: boolean };
 export type Memory = { id: string; chat: number; text: string; vector: number[] };
 
 export type Knowledge = { id?: number; title: string; text: string; guests: boolean; vector?: number[]; order?: number };
@@ -12,10 +12,21 @@ db.version(2).stores({ chats: "id, updated", memories: "id, chat" });
 
 db.version(3).stores({ chats: "id, updated", memories: "id, chat", knowledge: "++id" });
 
-export const listChats = () => db.chats.orderBy("updated").reverse().toArray();
+// Pinned chats first, then the most recently used
+export const listChats = async () => {
+  const chats = await db.chats.orderBy("updated").reverse().toArray();
+  return chats.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+};
+export const renameChat = (id: number, title: string) => db.chats.update(id, { title, renamed: true });
+export const pinChat = (id: number, pinned: boolean) => db.chats.update(id, { pinned });
 export const deleteChat = async (id: number) => {
   await db.memories.where("chat").equals(id).delete();
   await db.chats.delete(id);
 };
+// Keeps your chosen name and pin when a chat gets new messages
 export const saveChat = (id: number, messages: Message[]) =>
-  db.chats.put({ id, messages, title: messages[0].content.slice(0, 40), updated: Date.now() });
+  db.transaction("rw", db.chats, async () => {
+    const old = await db.chats.get(id);
+    const title = old?.renamed ? old.title : messages[0].content.slice(0, 40);
+    await db.chats.put({ ...old, id, messages, title, updated: Date.now() });
+  });
