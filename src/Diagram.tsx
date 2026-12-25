@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { RINGS_AT, ignite, ramp } from "./Core";
+import { RINGS_AT, ignite } from "./Core";
 import { glowing, looks, useRig, type SkinProps } from "./Skins";
 
 export type LayerSample = { norms: [number[], number[]]; links: [number[], number[]] };
@@ -73,7 +73,6 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
     return g;
   }, [net]);
   const dots = useRef<THREE.InstancedMesh>(null);
-  const heart = useRef<THREE.Mesh>(null);
   const marker = useRef<THREE.Mesh>(null);
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const tip = useRef<HTMLDivElement | null>(null);
@@ -102,9 +101,12 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
       const over = (e.target as Element).classList?.contains("stage");
       mouse.current = over ? { x: e.clientX, y: e.clientY } : null;
     };
+    const leave = () => (mouse.current = null);
     addEventListener("pointermove", move);
+    document.documentElement.addEventListener("pointerleave", leave);
     return () => {
       removeEventListener("pointermove", move);
+      document.documentElement.removeEventListener("pointerleave", leave);
       box.remove();
     };
   }, []);
@@ -113,7 +115,14 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
     const run = rig.current;
     const t = clock.elapsedTime;
     const now = performance.now() / 1000;
-    const reveal = (c: number) => ramp(run.time, RINGS_AT + (c / net.columns) * 1.4, RINGS_AT + (c / net.columns) * 1.4 + 0.25);
+    // Wake-up: the two outer columns ignite slowly, then the rest flicker on from both edges inward
+    const reveal = (c: number) => {
+      const fromEdge = Math.min(c, net.columns - 1 - c);
+      if (fromEdge === 0) return ignite(run.time);
+      const age = run.time - RINGS_AT - (fromEdge / (net.columns / 2)) * 1.4;
+      return age < 0 ? 0 : age > 0.25 ? 1 : Math.random();
+    };
+    const shown: number[] = [];
     // Brightness and doubt per column: one pulse per token, waves while thinking
     const level: number[] = [];
     const doubt: number[] = [];
@@ -126,14 +135,17 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
         unsure = Math.max(unsure, near * (1 - p.p));
       }
       const wave = Math.max(0, Math.sin(t * (1.5 + run.busy * 6) - c * 0.25)) ** 8 * (0.25 + run.busy);
-      level[c] = (run.glow + wave * 1.5 + Math.min(hit, 2) * 2) * reveal(c) * run.flicker;
+      shown[c] = reveal(c);
+      level[c] = (run.glow + wave * 1.5 + Math.min(hit, 2) * 2) * run.flicker;
       doubt[c] = unsure;
     }
 
     const asleep = props.state === "sleeping";
     const paint = wires.getAttribute("color") as THREE.BufferAttribute;
     net.colors.forEach((color, i) => {
-      const k = level[net.column[i]];
+      const c = net.column[i];
+      // A wire appears only once both of its ends are lit
+      const k = level[c] * Math.min(1, shown[c], shown[Math.min(c + 1, net.columns - 1)]);
       const grey = asleep ? (color.r + color.g + color.b) / 3 : 0;
       paint.setXYZ(i, (grey || color.r) * k, (grey || color.g) * k, (grey || color.b) * k);
     });
@@ -142,16 +154,9 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
     const shade = new THREE.Color();
     net.nodes.forEach((n, i) => {
       shade.copy(run.color).lerp(UNSURE, Math.min(1, doubt[n.column] * 1.6));
-      dots.current?.setColorAt(i, shade.multiplyScalar(level[n.column] * (0.35 + n.size)));
+      dots.current?.setColorAt(i, shade.multiplyScalar(level[n.column] * shown[n.column] * (0.35 + n.size)));
     });
     if (dots.current?.instanceColor) dots.current.instanceColor.needsUpdate = true;
-
-    // The centre still ignites on its own during boot, then hands over to the diagram
-    if (heart.current) {
-      const glow = ignite(run.time) * (1 - ramp(run.time, RINGS_AT + 0.6, RINGS_AT + 1.6));
-      heart.current.visible = glow > 0.01;
-      (heart.current.material as THREE.MeshBasicMaterial).color.copy(run.color).multiplyScalar(3 * glow);
-    }
 
     // Hover details
     const box = tip.current;
@@ -159,12 +164,19 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
     if (!box || !g || !marker.current) return;
     const at = mouse.current;
     const unit = viewport.width / size.width;
-    const localX = at ? ((at.x - size.width / 2) * unit - g.position.x) / g.scale.x : 99;
-    const localY = at ? ((size.height / 2 - at.y) * unit - g.position.y) / g.scale.y : 99;
+    // worldToLocal also accounts for focus-mode zoom and movement
+    const local = g.worldToLocal(new THREE.Vector3(
+      at ? (at.x - size.width / 2) * unit : 999,
+      at ? (size.height / 2 - at.y) * unit : 999,
+      0
+    ));
+    const localX = local.x;
+    const localY = local.y;
     const c = Math.round((localX / WIDTH + 0.5) * (net.columns - 1));
     const layer = Math.floor((c - 1) / 2);
     const inside = at && c > 0 && c < net.columns - 1 && localY > -2.3 && localY < 2.3;
-    box.hidden = marker.current.visible = !!inside;
+    marker.current.visible = !!inside;
+    box.hidden = !inside;
     if (!inside) return;
     marker.current.position.x = (net.x(2 * layer + 1) + net.x(2 * layer + 2)) / 2;
     const data = props.data[layer];
@@ -191,10 +203,6 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
       <mesh ref={marker} visible={false}>
         <planeGeometry args={[WIDTH / 32, 4.5]} />
         <meshBasicMaterial color="#e6c832" transparent opacity={0.15} depthWrite={false} />
-      </mesh>
-      <mesh ref={heart}>
-        <icosahedronGeometry args={[0.18, 2]} />
-        <meshBasicMaterial toneMapped={false} />
       </mesh>
     </group>
   );

@@ -4,6 +4,7 @@ import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import { invoke } from "@tauri-apps/api/core";
 import { JarvisCore, NeuronCore } from "./Skins";
 import { DiagramCore, type LayerSample } from "./Diagram";
+import { Explorer } from "./Explorer";
 import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, unload, setModel, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
@@ -311,6 +312,33 @@ export default function App() {
     setTimeout(() => setBoot(""), 1500);
   }
 
+  // "wake up" and "go to sleep" work the button, and the app writes the reply
+  async function obey(wake: boolean, text: string) {
+    setDraft("");
+    const sleeping = loaded === null;
+    let reply = wake ? "I'm already awake." : "I'm already asleep.";
+    try {
+      if (wake && sleeping) {
+        setWaking(true);
+        await preload(keepAlive(settings.keep));
+        reply = "Awake and ready.";
+      } else if (!wake && !sleeping) {
+        await unload();
+        reply = "Going to sleep. Send a message or press Wake when you need me.";
+      }
+    } catch (e) {
+      reply = `I couldn't ${wake ? "wake up" : "go to sleep"}: ${e}`;
+    }
+    await checkLoaded();
+    setWaking(false);
+    setState("idle");
+    const list: Message[] = [...messages,
+      { role: "user", content: text, time: Date.now() },
+      { role: "assistant", content: reply, time: Date.now() }];
+    setMessages(list);
+    await save(list);
+  }
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -346,6 +374,8 @@ export default function App() {
     const body = text.replace(/^r>\s*/i, "");
     if (!redo && body.startsWith("/")) return command(body.toLowerCase());
     if (!redo && !body && !file) return;
+    const order = !redo && !file && body.match(/^(?:stella[,\s]+)?(wake up|go to sleep)(?:[,\s]+stella)?[.!]*$/i);
+    if (order) return obey(order[1].toLowerCase() === "wake up", text);
     setNotice("");
     const history: Message[] = redo ?? [...messages, { role: "user", content: body ? text : `${isOwner(text) ? "r> " : ""}Look at ${file?.name}`, time: Date.now(), file }];
     let reply = "";
@@ -368,7 +398,8 @@ export default function App() {
         : [];
       const owner = isOwner(question);
       // Guests only ever receive entries marked "Allow guests"
-      const facts = await lookUp(withoutTag(question), owner).catch(() => []);
+      const earlier = history.slice(-3, -1).map((m) => withoutTag(m.content)).join("\n");
+      const facts = await lookUp(withoutTag(question), owner, earlier).catch(() => []);
       setRecalled([...facts.map((f) => `Intel: ${f.title}`), ...notes]);
       const known = facts.length
         ? `\n\nNotes about RadioActive R and people he knows${owner ? " (RadioActive R is the person typing)" : " (about him, not the person typing)"}. Use only if relevant:\n${facts.map((f) => `- ${f.title}: ${f.text.slice(0, 800)}`).join("\n")}`
@@ -432,6 +463,7 @@ export default function App() {
       <SettingsMenu onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
+          <Explorer active={focus && !menu && !help}>
           {settings.skin === "diagram" ? (
             <DiagramCore key={run} data={samples} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : settings.skin === "jarvis" ? (
@@ -441,6 +473,7 @@ export default function App() {
           ) : (
             <Core key={run} state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           )}
+          </Explorer>
           <EffectComposer>
             <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
           </EffectComposer>
@@ -562,7 +595,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.28
+          STELLA Terminal - v0.1.29
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

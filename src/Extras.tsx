@@ -188,6 +188,7 @@ const SHORTCUTS = [
   ["Ctrl+N", "New chat"], ["Ctrl+B", "Show or hide chat"], ["Ctrl+Shift+F", "Focus mode"],
   ["Ctrl+,", "Settings"], ["Esc", "Close menus or leave focus mode"], ["F11", "Full screen"],
   ["/help", "List the chat commands"],
+  ["Scroll", "Zoom, in focus mode"], ["W A S D", "Move around, in focus mode"], ["R", "Reset the view, in focus mode"],
 ];
 
 export function ShortcutsMenu({ shown, onClose }: { shown: boolean; onClose: () => void }) {

@@ -37,10 +37,14 @@ const keywords = (text: string) =>
     .map((w) => (w.length > 3 ? w.replace(/s$/, "") : w)); // friends and friend match
 
 // Entries named in the question come first, then ones with a similar meaning
-export async function lookUp(question: string, owner: boolean): Promise<Knowledge[]> {
+export async function lookUp(question: string, owner: boolean, earlier = ""): Promise<Knowledge[]> {
   const entries = (await listKnowledge()).filter((e) => owner || e.guests);
   if (!entries.length) return [];
   const words = new Set(keywords(question));
+  // "who are they?" means nothing alone, so follow-ups also match names from before
+  const followUp = /\b(he|she|they|them|their|him|her|his|those|these|it)\b/i.test(question) || question.trim().split(/\s+/).length <= 4;
+  const before = new Set(followUp ? keywords(earlier) : []);
+  const mentioned = (e: Knowledge) => keywords(e.title).some((w) => before.has(w));
   const hits = (text: string) => keywords(text).some((w) => words.has(w));
 
   let query: number[] | null = null;
@@ -56,7 +60,7 @@ export async function lookUp(question: string, owner: boolean): Promise<Knowledg
   }
 
   return entries
-    .map((e) => ({ e, score: hits(e.title) ? 3 : hits(e.text) ? 2 : query && e.vector ? similarity(query, e.vector) : 0 }))
+    .map((e) => ({ e, score: hits(e.title) ? 3 : hits(e.text) ? 2 : mentioned(e) ? 1.5 : query && e.vector ? similarity(query, e.vector) : 0 }))
     .filter((m) => m.score > 0.6)
     .sort((a, b) => b.score - a.score)
     .map((m) => m.e)
