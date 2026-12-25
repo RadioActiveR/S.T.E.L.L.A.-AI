@@ -23,13 +23,20 @@ export async function importKnowledge(name: string, text: string) {
 
 export const toMarkdown = (entries: Knowledge[]) => entries.map((e) => `## ${e.title}\n\n${e.text}`).join("\n\n");
 
+// Everyday words, and names found in most entries, say nothing about the topic
+const COMMON = new Set("about also because been could does from have into just know like made make more much some tell than that their them then there they this very what when where which will with would your radioactive stella r'cee cornelius any many who whom the and for are was has had his her him she you".split(" "));
+const keywords = (text: string) =>
+  (text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [])
+    .map((w) => w.replace(/'s$/, ""))
+    .filter((w) => w.length > 2 && !COMMON.has(w))
+    .map((w) => (w.length > 3 ? w.replace(/s$/, "") : w)); // friends and friend match
+
 // Entries named in the question come first, then ones with a similar meaning
 export async function lookUp(question: string, owner: boolean): Promise<Knowledge[]> {
   const entries = (await listKnowledge()).filter((e) => owner || e.guests);
   if (!entries.length) return [];
-  const words = new Set(question.toLowerCase().match(/[\p{L}\p{N}']+/gu));
-  const named = (e: Knowledge) =>
-    (e.title.toLowerCase().match(/[\p{L}\p{N}']{3,}/gu) ?? []).some((w) => words.has(w) || words.has(`${w}'s`));
+  const words = new Set(keywords(question));
+  const hits = (text: string) => keywords(text).some((w) => words.has(w));
 
   let query: number[] | null = null;
   try {
@@ -44,7 +51,7 @@ export async function lookUp(question: string, owner: boolean): Promise<Knowledg
   }
 
   return entries
-    .map((e) => ({ e, score: named(e) ? 2 : query && e.vector ? similarity(query, e.vector) : 0 }))
+    .map((e) => ({ e, score: hits(e.title) ? 3 : hits(e.text) ? 2 : query && e.vector ? similarity(query, e.vector) : 0 }))
     .filter((m) => m.score > 0.6)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)

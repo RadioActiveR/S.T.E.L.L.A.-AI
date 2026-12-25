@@ -10,7 +10,7 @@ export const HELP = `/new    start a new chat
 /export save this chat to Downloads
 /settings open settings
 /focus  show only the core (Esc to leave)
-/knowledge open the knowledge menu
+/intel  open the intelligence files
 /help   show this list`;
 
 export function exportChat(chat: Chat): Promise<string> {

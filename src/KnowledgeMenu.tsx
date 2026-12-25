@@ -47,7 +47,7 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
 
   return (
     <div className={shown ? "drawer knowledge shown" : "drawer knowledge"}>
-      <header>Knowledge <IconButton icon="close" label="Close" onClick={onClose} /></header>
+      <header>Intelligence <IconButton icon="close" label="Close" onClick={onClose} /></header>
       <input placeholder="Title, e.g. a friend's name" value={draft.title}
         onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
       <textarea rows={5} placeholder="Notes about this person or topic" value={draft.text}
@@ -81,7 +81,7 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
           }} />
         </label>
         <button disabled={!entries.length} onClick={() => attempt(async () =>
-          `Saved to ${await invoke("export_chat", { name: "knowledge", text: toMarkdown(entries) })}`)}>
+          `Saved to ${await invoke("export_chat", { name: "intelligence", text: toMarkdown(entries) })}`)}>
           Export
         </button>
       </div>

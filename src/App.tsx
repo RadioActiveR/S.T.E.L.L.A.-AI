@@ -149,7 +149,7 @@ export default function App() {
     setDraft("");
     if (name === "/new") show(Date.now(), []);
     else if (name === "/chats") setDrawer(true);
-    else if (name === "/knowledge") setLibrary(true);
+    else if (name === "/intel" || name === "/knowledge") setLibrary(true);
     else if (name === "/settings") setMenu(true);
     else if (name === "/focus") setFocus(true);
     else if (name === "/export") download(chats.find((c) => c.id === chatId.current));
@@ -238,7 +238,7 @@ export default function App() {
       const result = await restoreBackup(await file.text());
       change({ ...DEFAULTS, ...settings, ...result.settings });
       await refresh();
-      setBackupStatus(`Imported ${result.added} chats, your knowledge and settings`);
+      setBackupStatus(`Imported ${result.added} chats, your intelligence files and settings`);
     } catch (e) {
       setBackupStatus(`Import failed: ${e}`);
     }
@@ -302,7 +302,7 @@ export default function App() {
       const owner = isOwner(question);
       // Guests only ever receive entries marked "Allow guests"
       const facts = await lookUp(withoutTag(question), owner).catch(() => []);
-      setRecalled([...facts.map((f) => `Knowledge: ${f.title}`), ...notes]);
+      setRecalled([...facts.map((f) => `Intel: ${f.title}`), ...notes]);
       const known = facts.length
         ? `\n\nNotes about RadioActive R and people he knows${owner ? " (RadioActive R is the person typing)" : " (about him, not the person typing)"}. Use only if relevant:\n${facts.map((f) => `- ${f.title}: ${f.text.slice(0, 800)}`).join("\n")}`
         : "";
@@ -395,7 +395,7 @@ export default function App() {
         <h1>S.T.E.L.L.A.</h1>
         <button className="chats new" disabled={busy} onClick={() => { show(Date.now(), []); setOpen(true); }}>New chat</button>
         <button className="chats saved" onClick={() => setDrawer(true)}>Saved chats ({chats.length})</button>
-        <button className="chats library" onClick={() => setLibrary(true)}>Knowledge</button>
+        <button className="chats library" onClick={() => setLibrary(true)}>Intelligence</button>
         <SystemPanels onReading={setReading} refresh={settings.refresh} />
       </aside>
 
@@ -484,7 +484,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.24
+          STELLA Terminal - v0.1.25
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

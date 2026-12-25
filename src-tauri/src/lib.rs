@@ -79,7 +79,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.maximize()?; // where leaving full screen returns to
                 window.set_fullscreen(true)?;
-                window.set_title("S.T.E.L.L.A. - v0.1.24")?;
+                window.set_title("S.T.E.L.L.A. - v0.1.25")?;
             }
             Ok(())
         })
