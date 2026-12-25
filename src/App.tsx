@@ -244,6 +244,45 @@ export default function App() {
     }
   }
 
+  const memoryBox = useRef<HTMLDivElement>(null);
+
+  // A click anywhere else closes the notes pop-out
+  useEffect(() => {
+    if (!showMemories) return;
+    const outside = (e: PointerEvent) => !memoryBox.current?.contains(e.target as Node) && setShowMemories(false);
+    addEventListener("pointerdown", outside);
+    return () => removeEventListener("pointerdown", outside);
+  }, [showMemories]);
+
+  // Keyboard shortcuts. Re-attached on every render so they see current state.
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMenu(false);
+        setDrawer(false);
+        setLibrary(false);
+        setShowMemories(false);
+        return;
+      }
+      if (!e.ctrlKey || e.altKey || e.repeat || intro) return;
+      const key = e.key.toLowerCase();
+      if (key === "n" && !e.shiftKey) {
+        if (!busy) {
+          show(Date.now(), []);
+          setOpen(true);
+        }
+      } else if (key === "b" && !e.shiftKey) {
+        setFocus(false);
+        setOpen(focus || !open);
+      } else if (key === "f" && e.shiftKey) setFocus(!focus);
+      else if (key === ",") setMenu(!menu);
+      else return;
+      e.preventDefault();
+    }
+    addEventListener("keydown", shortcut);
+    return () => removeEventListener("keydown", shortcut);
+  });
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -394,7 +433,7 @@ export default function App() {
       <aside className="left">
         <h1>S.T.E.L.L.A.</h1>
         <button className="chats new" disabled={busy} onClick={() => { show(Date.now(), []); setOpen(true); }}>New chat</button>
-        <button className="chats saved" onClick={() => setDrawer(true)}>Saved chats ({chats.length})</button>
+        <button className="chats saved" onClick={() => setDrawer(true)}>Saved chats</button>
         <button className="chats library" onClick={() => setLibrary(true)}>Intelligence</button>
         <SystemPanels onReading={setReading} refresh={settings.refresh} />
       </aside>
@@ -448,7 +487,7 @@ export default function App() {
           </dd>
         </Panel>
         {recalled.length > 0 && (
-          <div className="memories">
+          <div className="memories" ref={memoryBox}>
             <button className="small" aria-expanded={showMemories} onClick={() => setShowMemories(!showMemories)}>
               {recalled.length} {recalled.length === 1 ? "note" : "notes"} used
             </button>
@@ -484,7 +523,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.25
+          STELLA Terminal - v0.1.26
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

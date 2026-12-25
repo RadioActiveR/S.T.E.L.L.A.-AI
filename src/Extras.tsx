@@ -99,46 +99,61 @@ export function loadSettings(): Settings {
 }
 
 export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onImport, status }: {
+  settings: Settings; onChange: (s: Settings) => void; onClose: () => void; shown: boolean;
   onExport: () => void; onImport: (file: File) => void; status: string;
-  shown: boolean;
-  settings: Settings; onChange: (s: Settings) => void; onClose: () => void;
 }) {
   const [models, setModels] = useState<string[]>([]);
   useEffect(() => {
     if (shown) listModels().then(setModels, () => setModels([]));
   }, [shown]);
 
+  const set = <K extends keyof Settings>(key: K, value: Settings[K]) => onChange({ ...settings, [key]: value });
+
+  // Kept outside the <label>, so clicking a label never triggers a reset
+  const heading = (title: string, key: keyof Settings) => (
+    <div className="heading">
+      <label htmlFor={`set-${key}`}>{title}</label>
+      <button className="small" aria-label={`Reset ${title} to default`} disabled={settings[key] === DEFAULTS[key]}
+        onClick={() => set(key, DEFAULTS[key])}>
+        Reset
+      </button>
+    </div>
+  );
+
   return (
     <div className={shown ? "modal shown" : "modal"} role="dialog" aria-label="Settings"
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div>
         <header>Settings <IconButton icon="close" label="Close" onClick={onClose} /></header>
-        <label>
-          Model
-          <select value={settings.model} onChange={(e) => onChange({ ...settings, model: e.target.value })}>
+        <div className="setting">
+          {heading("Model", "model")}
+          <select id="set-model" value={settings.model} onChange={(e) => set("model", e.target.value)}>
             {[...new Set([settings.model, ...models])].map((m) => <option key={m}>{m}</option>)}
           </select>
-        </label>
-        <label>
-          Keep model loaded
-          <input type="range" min={0} max={4} step={1} value={settings.keep}
-            onChange={(e) => onChange({ ...settings, keep: Number(e.target.value) })} />
-          <span>{KEEP[settings.keep] < 0 ? "While STELLA is open" : `${KEEP[settings.keep]} minutes after the last message`}</span>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.memory} onChange={(e) => onChange({ ...settings, memory: e.target.checked })} />
-          Remember past chats (only for messages starting with r&gt;)
-        </label>
-        <label>
-          System prompt
-          <textarea rows={8} value={settings.prompt} onChange={(e) => onChange({ ...settings, prompt: e.target.value })} />
-        </label>
-        <label>
-          System info refresh
-          <input type="range" min={200} max={2000} step={100} value={settings.refresh}
-            onChange={(e) => onChange({ ...settings, refresh: Number(e.target.value) })} />
+        </div>
+        <div className="setting">
+          {heading("Remember past chats", "memory")}
+          <label className="check">
+            <input id="set-memory" type="checkbox" checked={settings.memory} onChange={(e) => set("memory", e.target.checked)} />
+            Only for messages starting with r&gt;
+          </label>
+        </div>
+        <div className="setting">
+          {heading("System prompt", "prompt")}
+          <textarea id="set-prompt" rows={8} value={settings.prompt} onChange={(e) => set("prompt", e.target.value)} />
+        </div>
+        <div className="setting">
+          {heading("System info refresh", "refresh")}
+          <input id="set-refresh" type="range" min={200} max={2000} step={100} value={settings.refresh}
+            onChange={(e) => set("refresh", Number(e.target.value))} />
           <span>{(settings.refresh / 1000).toFixed(1)} seconds</span>
-        </label>
+        </div>
+        <div className="setting">
+          {heading("Keep model loaded", "keep")}
+          <input id="set-keep" type="range" min={0} max={4} step={1} value={settings.keep}
+            onChange={(e) => set("keep", Number(e.target.value))} />
+          <span>{KEEP[settings.keep] < 0 ? "While STELLA is open" : `${KEEP[settings.keep]} minutes after the last message`}</span>
+        </div>
         <div className="backup">
           <button onClick={onExport}>Export backup</button>
           <label className="pick">
@@ -151,7 +166,8 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
           </label>
         </div>
         {status && <p role="status">{status}</p>}
-        <button onClick={() => onChange(DEFAULTS)}>Return to defaults</button>
+        <button onClick={() => onChange(DEFAULTS)}>Return all to defaults</button>
+        <small>Shortcuts: Ctrl+N new chat, Ctrl+B show or hide chat, Ctrl+Shift+F focus mode, Ctrl+, settings, Esc close</small>
       </div>
     </div>
   );

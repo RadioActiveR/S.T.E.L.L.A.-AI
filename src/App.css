@@ -287,3 +287,7 @@ th { color: var(--yellow); }
 .row { display: flex; gap: 8px; }
 .row > * { flex: 1; text-align: center; }
 .knowledge .pick { padding: 8px 12px; color: var(--yellow); border: 1px solid var(--line); cursor: pointer; }
+
+.setting { display: grid; gap: 6px; }
+.heading { display: flex; justify-content: space-between; align-items: center; }
+.modal small { opacity: 0.6; }

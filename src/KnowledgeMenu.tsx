@@ -48,7 +48,7 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
   return (
     <div className={shown ? "drawer knowledge shown" : "drawer knowledge"}>
       <header>Intelligence <IconButton icon="close" label="Close" onClick={onClose} /></header>
-      <input placeholder="Title, e.g. a friend's name" value={draft.title}
+      <input placeholder="Title" value={draft.title}
         onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
       <textarea rows={5} placeholder="Notes about this person or topic" value={draft.text}
         onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
