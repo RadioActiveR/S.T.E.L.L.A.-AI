@@ -315,3 +315,9 @@ th { color: var(--yellow); }
 .choice button[aria-pressed="true"] { color: #040602; background: var(--yellow); }
 /* Clear of the buttons above the status circle */
 .alerts { top: auto; bottom: 30px; }
+
+.drop-here {
+  position: fixed; inset: 24px; z-index: 7; pointer-events: none; display: grid; place-items: center;
+  font-size: 1.4rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--green);
+  background: rgba(2, 20, 8, 0.85); border: 2px dashed var(--green); border-radius: 40px;
+}

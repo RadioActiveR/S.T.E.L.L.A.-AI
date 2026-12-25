@@ -52,6 +52,16 @@ fn save_backup(app: tauri::AppHandle, text: String) -> Result<String, String> {
     Ok(file.display().to_string())
 }
 
+// Reads a file that was dropped onto the window
+#[tauri::command]
+fn read_attachment(path: String) -> Result<tauri::ipc::Response, String> {
+    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    if size > 20_000_000 {
+        return Err("That file is over 20 MB".into());
+    }
+    std::fs::read(path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn toggle_fullscreen(window: tauri::WebviewWindow) -> tauri::Result<bool> {
     let full = !window.is_fullscreen()?;
@@ -72,14 +82,14 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![weights::layer_weights, weights::layer_samples, metrics::metrics, export_chat, save_backup, toggle_fullscreen, quit, set_model])
+        .invoke_handler(tauri::generate_handler![weights::layer_weights, weights::layer_samples, metrics::metrics, export_chat, save_backup, read_attachment, toggle_fullscreen, quit, set_model])
         .manage(Current(Mutex::new(MODEL.into())))
         .manage(metrics::Monitor::new())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 window.maximize()?; // where leaving full screen returns to
                 window.set_fullscreen(true)?;
-                window.set_title("S.T.E.L.L.A. - v0.1.30")?;
+                window.set_title("S.T.E.L.L.A. - v0.1.31")?;
             }
             Ok(())
         })

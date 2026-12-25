@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { JarvisCore, NeuronCore } from "./Skins";
 import { DiagramCore, type LayerSample } from "./Diagram";
@@ -10,6 +11,7 @@ import { chat, modelPath, preload, unload, setModel, modelInfo, type ModelInfo, 
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import { isOwner, speakerLine, withoutTag } from "./prompt";
+import { readAttachment, TYPES } from "./attachments";
 import Reply, { IconButton, Time } from "./Message";
 import { lookUp } from "./knowledge";
 import { KnowledgeMenu } from "./KnowledgeMenu";
@@ -139,15 +141,35 @@ export default function App() {
     }
   }
 
-  const LIMIT = 8000; // characters, so the file fits in the model's context
-
-  async function attach(picked?: File) {
-    if (!picked) return;
-    const text = await picked.text();
-    if (text.includes("\0")) return setNotice(`${picked.name} is not a text file`);
-    setFile({ name: picked.name, text: text.slice(0, LIMIT) });
-    setNotice(text.length > LIMIT ? `${picked.name} is long, so only the first ${LIMIT} characters are attached` : "");
+  async function attach(name: string, load: () => Promise<ArrayBuffer>) {
+    setNotice(`Reading ${name}`);
+    try {
+      const result = await readAttachment(name, await load());
+      setFile(result.file);
+      setNotice(result.note);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    }
   }
+
+  // The desktop window handles drops itself and hands us file paths
+  const [hovering, setHovering] = useState(false);
+  useEffect(() => {
+    const listening = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === "enter") setHovering(payload.paths.length > 0);
+      if (payload.type === "leave") setHovering(false);
+      if (payload.type !== "drop") return;
+      setHovering(false);
+      const path = payload.paths[0];
+      if (!path) return;
+      setFocus(false);
+      setOpen(true);
+      attach(path.split(/[\\/]/).pop()!, () => invoke<ArrayBuffer>("read_attachment", { path }));
+    });
+    return () => {
+      listening.then((stop) => stop());
+    };
+  }, []);
 
   function command(name: string) {
     setDraft("");
@@ -471,6 +493,7 @@ export default function App() {
       className={`hud ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
       style={{ "--chat": `${settings.width}px` } as React.CSSProperties}
     >
+      {hovering && <div className="drop-here">Drop to attach</div>}
       <CodeRain />
       <div className="veil" aria-hidden="true" />
       <SettingsMenu builtIn={info.system} onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
@@ -609,7 +632,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.30
+          STELLA Terminal - v0.1.31
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
@@ -648,9 +671,13 @@ export default function App() {
         )}
         <div className="input">
           <input ref={picker} type="file" hidden
-            accept=".txt,.md,.csv,.json,.log,.js,.ts,.tsx,.jsx,.py,.rs,.html,.css,.bat,.c,.cpp,.java,.cs,.xml,.yml,.yaml,.toml,.ini"
-            onChange={(e) => { attach(e.target.files?.[0]); e.target.value = ""; }} />
-          <IconButton icon="attach" label="Attach a text file" onClick={() => picker.current?.click()} />
+            accept={TYPES.map((t) => `.${t}`).join(",")}
+            onChange={(e) => {
+              const picked = e.target.files?.[0];
+              if (picked) attach(picked.name, () => picked.arrayBuffer());
+              e.target.value = "";
+            }} />
+          <IconButton icon="attach" label="Attach a file, or drop one on the window" onClick={() => picker.current?.click()} />
           <input
             autoFocus
             value={draft}
