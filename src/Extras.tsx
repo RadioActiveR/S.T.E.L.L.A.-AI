@@ -77,6 +77,8 @@ export const DEFAULTS = {
   model: "mannix/llama3.1-8b-lexi",
   memory: true,
   skin: "layers",
+  think: false,
+  own: [] as string[], // models that use their built-in prompt
   keep: 2,
 };
 export type Settings = typeof DEFAULTS;
@@ -99,8 +101,8 @@ export function loadSettings(): Settings {
   }
 }
 
-export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onImport, status, onReplay }: {
-  onReplay: () => void;
+export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onImport, status, onReplay, builtIn }: {
+  onReplay: () => void; builtIn: string;
   settings: Settings; onChange: (s: Settings) => void; onClose: () => void; shown: boolean;
   onExport: () => void; onImport: (file: File) => void; status: string;
 }) {
@@ -109,6 +111,7 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
     if (shown) listModels().then(setModels, () => setModels([]));
   }, [shown]);
 
+  const own = !!builtIn && settings.own.includes(settings.model);
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => onChange({ ...settings, [key]: value });
 
   // Kept outside the <label>, so clicking a label never triggers a reset
@@ -151,7 +154,16 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
         </div>
         <div className="setting">
           {heading("System prompt", "prompt")}
-          <textarea id="set-prompt" rows={8} value={settings.prompt} onChange={(e) => set("prompt", e.target.value)} />
+          <div className="row choice" role="group" aria-label="Which personality to use for this model">
+            <button aria-pressed={!own} onClick={() => set("own", settings.own.filter((m) => m !== settings.model))}>STELLA</button>
+            <button aria-pressed={own} disabled={!builtIn} onClick={() => set("own", [...settings.own, settings.model])}>Model's own</button>
+          </div>
+          {!builtIn && <small>This model has no built-in prompt.</small>}
+          {own ? (
+            <textarea id="set-prompt" rows={8} readOnly value={builtIn} />
+          ) : (
+            <textarea id="set-prompt" rows={8} value={settings.prompt} onChange={(e) => set("prompt", e.target.value)} />
+          )}
         </div>
         <div className="setting">
           {heading("System info refresh", "refresh")}

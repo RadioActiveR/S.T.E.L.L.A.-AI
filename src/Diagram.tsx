@@ -201,7 +201,7 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
       <mesh ref={marker} visible={false}>
-        <planeGeometry args={[WIDTH / 32, 4.5]} />
+        <planeGeometry args={[WIDTH / net.layers, 4.5]} />
         <meshBasicMaterial color="#e6c832" transparent opacity={0.15} depthWrite={false} />
       </mesh>
     </group>

@@ -6,7 +6,7 @@ import { JarvisCore, NeuronCore } from "./Skins";
 import { DiagramCore, type LayerSample } from "./Diagram";
 import { Explorer } from "./Explorer";
 import Core, { type CoreState, type Pulse } from "./Core";
-import { chat, modelPath, preload, unload, setModel, MODEL, type Message, type Stats, type Odds } from "./ollama";
+import { chat, modelPath, preload, unload, setModel, modelInfo, type ModelInfo, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import { isOwner, speakerLine, withoutTag } from "./prompt";
@@ -339,6 +339,17 @@ export default function App() {
     await save(list);
   }
 
+  const [info, setInfo] = useState<ModelInfo>({ thinking: false, system: "" });
+  useEffect(() => {
+    let cancelled = false;
+    setInfo({ thinking: false, system: "" });
+    modelInfo().then((i) => !cancelled && setInfo(i), () => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.model, rings]);
+  const own = !!info.system && settings.own.includes(settings.model);
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -393,13 +404,14 @@ export default function App() {
     try {
       const question = history[history.length - 1].content;
       // Guests never get excerpts from past chats
-      const notes = settings.memory && isOwner(question)
+      // "Model's own" is left untouched: no STELLA prompt, notes or memories
+      const notes = !own && settings.memory && isOwner(question)
         ? await recall(question, chatId.current).catch(() => [])
         : [];
       const owner = isOwner(question);
       // Guests only ever receive entries marked "Allow guests"
       const earlier = history.slice(-3, -1).map((m) => withoutTag(m.content)).join("\n");
-      const facts = await lookUp(withoutTag(question), owner, earlier).catch(() => []);
+      const facts = own ? [] : await lookUp(withoutTag(question), owner, earlier).catch(() => []);
       setRecalled([...facts.map((f) => `Intel: ${f.title}`), ...notes]);
       const known = facts.length
         ? `\n\nNotes about RadioActive R and people he knows${owner ? " (RadioActive R is the person typing)" : " (about him, not the person typing)"}. Use only if relevant:\n${facts.map((f) => `- ${f.title}: ${f.text.slice(0, 800)}`).join("\n")}`
@@ -409,7 +421,7 @@ export default function App() {
         : settings.prompt;
       if (abort.current.signal.aborted) return setState("idle");
       const result = await chat(
-        [{ role: "system", content: `${system}${known}\n\n${speakerLine(owner)}` }, ...history.map((m) =>
+        [...(own ? [] : [{ role: "system" as const, content: `${system}${known}\n\n${speakerLine(owner)}` }]), ...history.map((m) =>
           // The r> tag is for the app; the model is told the speaker above
           m.role === "user" ? { ...m, content: withoutTag(m.content) } : m
         ).map((m) =>
@@ -432,7 +444,8 @@ export default function App() {
           setMessages([...history, { role: "assistant", content: reply, time: answered }]);
         },
         abort.current.signal,
-        keepAlive(settings.keep)
+        keepAlive(settings.keep),
+        info.thinking ? settings.think : undefined
       );
       setStats(result);
       if (result) setSpeeds((list) => [...list, result.speed].slice(-20));
@@ -460,7 +473,7 @@ export default function App() {
     >
       <CodeRain />
       <div className="veil" aria-hidden="true" />
-      <SettingsMenu onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
+      <SettingsMenu builtIn={info.system} onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
           <Explorer active={focus && !menu && !help}>
@@ -539,6 +552,7 @@ export default function App() {
         <Panel title="Neural core">
           <dl>
             <dt>Model</dt><dd>{MODEL}</dd>
+            <dt>Personality</dt><dd>{own ? "Model's own" : "STELLA"}</dd>
             <dt>Rings</dt><dd>{rings}</dd>
             {settings.skin === "diagram" && sampleError && <><dt>Diagram</dt><dd>{sampleError}</dd></>}
           </dl>
@@ -595,8 +609,16 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.29
-          <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
+          STELLA Terminal - v0.1.30
+          <span className="tools-right">
+            {info.thinking && (
+              <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
+                onClick={() => change({ ...settings, think: !settings.think })}>
+                Think <i aria-hidden="true" />
+              </button>
+            )}
+            <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
+          </span>
         </header>
         <div className="log" aria-live="polite">
           {messages.map((m, i) =>

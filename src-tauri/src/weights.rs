@@ -99,6 +99,38 @@ fn weight(r: &mut R, t: &Tensor, index: u64) -> io::Result<f32> {
             let scale = half(u16::from_le_bytes(bytes(r)?));
             bytes::<32>(r)?[n] as i8 as f32 * scale
         }
+        12 => { // Q4_K: blocks of 256 with a scale and minimum for every 32 values
+            let (block, n) = (index / 256, (index % 256) as usize);
+            r.seek(SeekFrom::Start(t.offset + block * 144))?;
+            let scale = half(u16::from_le_bytes(bytes(r)?));
+            let min = half(u16::from_le_bytes(bytes(r)?));
+            let packed = bytes::<12>(r)?;
+            let values = bytes::<128>(r)?;
+            let (pair, local) = (n / 64, n % 64);
+            let j = 2 * pair + local / 32;
+            let (s, m) = if j < 4 {
+                (packed[j] & 63, packed[j + 4] & 63)
+            } else {
+                ((packed[j + 4] & 15) | ((packed[j - 4] >> 6) << 4), (packed[j + 4] >> 4) | ((packed[j] >> 6) << 4))
+            };
+            let byte = values[32 * pair + local % 32];
+            let q = if local < 32 { byte & 15 } else { byte >> 4 };
+            scale * s as f32 * q as f32 - min * m as f32
+        }
+        14 => { // Q6_K: blocks of 256 with a scale for every 16 values
+            let (block, n) = (index / 256, (index % 256) as usize);
+            r.seek(SeekFrom::Start(t.offset + block * 210))?;
+            let low = bytes::<128>(r)?;
+            let high = bytes::<64>(r)?;
+            let scales = bytes::<16>(r)?;
+            let d = half(u16::from_le_bytes(bytes(r)?));
+            let (half_block, part, l) = (n / 128, (n % 128) / 32, n % 32);
+            let byte = low[64 * half_block + 32 * (part % 2) + l];
+            let four = if part < 2 { byte & 15 } else { byte >> 4 };
+            let two = (high[32 * half_block + l] >> (2 * part)) & 3;
+            let q = (four | (two << 4)) as i32 - 32;
+            d * scales[8 * half_block + l / 16 + 2 * part] as i8 as f32 * q as f32
+        }
         other => return Err(io::Error::other(format!("this model's compression (type {other}) is not supported yet"))),
     })
 }

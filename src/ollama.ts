@@ -38,16 +38,29 @@ export async function preload(keep: string | number) {
 // keep_alive 0 unloads the model at once
 export const unload = () => preload(0);
 
+export type ModelInfo = { thinking: boolean; system: string };
+
+export async function modelInfo(): Promise<ModelInfo> {
+  const response = await fetch("http://localhost:11434/api/show", {
+    method: "POST",
+    body: JSON.stringify({ model: MODEL }),
+  });
+  if (!response.ok) throw new Error(await response.text());
+  const data = await response.json();
+  return { thinking: data.capabilities?.includes("thinking") ?? false, system: data.system ?? "" };
+}
+
 // Streams a reply, calling onToken for each piece of text
 export async function chat(
   messages: Message[],
   onToken: (text: string, odds: Odds[]) => void,
   signal: AbortSignal,
-  keep: string | number
+  keep: string | number,
+  think?: boolean // left out for models that cannot think
 ): Promise<Stats | null> {
   const response = await fetch("http://localhost:11434/api/chat", {
     method: "POST",
-    body: JSON.stringify({ model: MODEL, messages, stream: true, logprobs: true, top_logprobs: 3, keep_alive: keep, options: { temperature: 0.5 } }),
+    body: JSON.stringify({ model: MODEL, messages, stream: true, logprobs: true, top_logprobs: 3, keep_alive: keep, think, options: { temperature: 0.5 } }),
     signal,
   });
   if (!response.ok || !response.body) throw new Error(await response.text());
