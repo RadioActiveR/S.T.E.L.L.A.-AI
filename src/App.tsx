@@ -8,6 +8,8 @@ import { listChats, saveChat, deleteChat, type Chat } from "./history";
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import { isOwner, speakerLine, withoutTag } from "./prompt";
 import Reply, { IconButton, Time } from "./Message";
+import { lookUp } from "./knowledge";
+import { KnowledgeMenu } from "./KnowledgeMenu";
 import { makeBackup, restoreBackup } from "./backup";
 import { remember, recall } from "./memory";
 import { Alerts, Drawer, exportChat, loadSettings, keepAlive, SettingsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
@@ -45,6 +47,7 @@ export default function App() {
   const [showMemories, setShowMemories] = useState(false);
   const [reading, setReading] = useState<Metrics | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const [library, setLibrary] = useState(false);
   const [focus, setFocus] = useState(false);
   const [notice, setNotice] = useState("");
   const pulses = useRef<Pulse[]>([]);
@@ -146,6 +149,7 @@ export default function App() {
     setDraft("");
     if (name === "/new") show(Date.now(), []);
     else if (name === "/chats") setDrawer(true);
+    else if (name === "/knowledge") setLibrary(true);
     else if (name === "/settings") setMenu(true);
     else if (name === "/focus") setFocus(true);
     else if (name === "/export") download(chats.find((c) => c.id === chatId.current));
@@ -234,7 +238,7 @@ export default function App() {
       const result = await restoreBackup(await file.text());
       change({ ...DEFAULTS, ...settings, ...result.settings });
       await refresh();
-      setBackupStatus(`Imported ${result.added} chats and your settings`);
+      setBackupStatus(`Imported ${result.added} chats, your knowledge and settings`);
     } catch (e) {
       setBackupStatus(`Import failed: ${e}`);
     }
@@ -295,13 +299,19 @@ export default function App() {
       const notes = settings.memory && isOwner(question)
         ? await recall(question, chatId.current).catch(() => [])
         : [];
-      setRecalled(notes);
+      const owner = isOwner(question);
+      // Guests only ever receive entries marked "Allow guests"
+      const facts = await lookUp(withoutTag(question), owner).catch(() => []);
+      setRecalled([...facts.map((f) => `Knowledge: ${f.title}`), ...notes]);
+      const known = facts.length
+        ? `\n\nNotes about RadioActive R and people he knows${owner ? " (RadioActive R is the person typing)" : " (about him, not the person typing)"}. Use only if relevant:\n${facts.map((f) => `- ${f.title}: ${f.text.slice(0, 800)}`).join("\n")}`
+        : "";
       const system = notes.length
         ? `${settings.prompt}\n\nThings RadioActive R said in earlier chats. Use them only if relevant:\n${notes.join("\n---\n")}`
         : settings.prompt;
       if (abort.current.signal.aborted) return setState("idle");
       const result = await chat(
-        [{ role: "system", content: `${system}\n\n${speakerLine(isOwner(question))}` }, ...history.map((m) =>
+        [{ role: "system", content: `${system}${known}\n\n${speakerLine(owner)}` }, ...history.map((m) =>
           // The r> tag is for the app; the model is told the speaker above
           m.role === "user" ? { ...m, content: withoutTag(m.content) } : m
         ).map((m) =>
@@ -370,7 +380,8 @@ export default function App() {
           onDelete={remove} onExport={download} onClose={() => setDrawer(false)} />
       {/* Also stops clicks landing on panels that are not visible yet */}
       {!boot && intro && <div className="skipper" onClick={fastForward} />}
-      {drawer && <div className="backdrop" onPointerDown={() => setDrawer(false)} />}
+      {(drawer || library) && <div className="backdrop" onPointerDown={() => { setDrawer(false); setLibrary(false); }} />}
+      <KnowledgeMenu shown={library} onClose={() => setLibrary(false)} />
       <div className={boot ? "boot" : "boot gone"} role="status">
           <h2>STELLA boot sequence</h2>
           <div className="loader" aria-hidden="true" />
@@ -384,6 +395,7 @@ export default function App() {
         <h1>S.T.E.L.L.A.</h1>
         <button className="chats new" disabled={busy} onClick={() => { show(Date.now(), []); setOpen(true); }}>New chat</button>
         <button className="chats saved" onClick={() => setDrawer(true)}>Saved chats ({chats.length})</button>
+        <button className="chats library" onClick={() => setLibrary(true)}>Knowledge</button>
         <SystemPanels onReading={setReading} refresh={settings.refresh} />
       </aside>
 
@@ -438,10 +450,10 @@ export default function App() {
         {recalled.length > 0 && (
           <div className="memories">
             <button className="small" aria-expanded={showMemories} onClick={() => setShowMemories(!showMemories)}>
-              {recalled.length} {recalled.length === 1 ? "memory" : "memories"} used
+              {recalled.length} {recalled.length === 1 ? "note" : "notes"} used
             </button>
             {showMemories && (
-              <Panel title="Recalled from past chats">
+              <Panel title="Used in this reply">
                 {recalled.map((r, i) => <dd key={i}>{r.slice(0, 120)}</dd>)}
               </Panel>
             )}
@@ -472,7 +484,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.23
+          STELLA Terminal - v0.1.24
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

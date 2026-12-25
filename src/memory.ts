@@ -3,7 +3,7 @@ import type { Message } from "./ollama";
 
 export const EMBEDDER = "nomic-embed-text";
 
-async function embed(text: string): Promise<number[]> {
+export async function embed(text: string): Promise<number[]> {
   const response = await fetch("http://localhost:11434/api/embed", {
     method: "POST",
     // num_gpu 0 keeps it on the CPU, so dedicated memory stays free for the chat model
@@ -26,6 +26,8 @@ export async function remember(chat: number, messages: Message[]) {
   }
 }
 
+export const similarity = (a: number[], b: number[]) => dot(a, b) / Math.sqrt(dot(a, a) * dot(b, b));
+
 const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 
 // The closest matches from other chats, if any are close enough
@@ -34,7 +36,7 @@ export async function recall(question: string, current: number): Promise<string[
   if (!memories.length) return [];
   const query = await embed(`search_query: ${question}`);
   return memories
-    .map((m) => ({ text: m.text, score: dot(query, m.vector) / Math.sqrt(dot(query, query) * dot(m.vector, m.vector)) }))
+    .map((m) => ({ text: m.text, score: similarity(query, m.vector) }))
     .filter((m) => m.score > 0.6)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)

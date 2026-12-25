@@ -278,3 +278,12 @@ th { color: var(--yellow); }
 .modal label.pick { display: block; padding: 8px 12px; color: var(--yellow); border: 1px solid var(--line); cursor: pointer; }
 .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .pick:focus-within { outline: 1px solid var(--green); }
+
+.chats.library { color: #ffb86b; border-color: #ffb86b; background: #241304; }
+.drawer.knowledge { gap: 8px; width: 340px; top: 60px; bottom: 30px; overflow-y: auto; }
+.knowledge > * { flex: none; }
+.knowledge .check { display: flex; align-items: center; gap: 8px; }
+.knowledge .check input { flex: none; }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; text-align: center; }
+.knowledge .pick { padding: 8px 12px; color: var(--yellow); border: 1px solid var(--line); cursor: pointer; }
