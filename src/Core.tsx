@@ -7,15 +7,15 @@ export type CoreState = "idle" | "thinking" | "speaking" | "error" | "sleeping";
 const LAYERS = 32;
 
 // Wake-up timeline in seconds
-const RINGS_AT = 2.8;
-const SLIDE_AT = 4.5;
-const SLIDE_FOR = 1.2;
-const END = SLIDE_AT + SLIDE_FOR;
+export const RINGS_AT = 2.8;
+export const SLIDE_AT = 4.5;
+export const SLIDE_FOR = 1.2;
+export const END = SLIDE_AT + SLIDE_FOR;
 
-const ramp = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
+export const ramp = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
 
 // Brightness of the centre as it ignites: darkness, ember, flicker, slow swell, flare
-function ignite(t: number) {
+export function ignite(t: number) {
   if (t < 0.4) return 0;
   if (t < 0.9) return 0.14 * ramp(t, 0.4, 0.9);
   if (t < 1.4) return Math.random() > 0.8 ? 0.05 : 0.14 + Math.random() * 0.04;
@@ -68,10 +68,10 @@ function makeRing(radius: number, values?: number[]) {
   return geometry;
 }
 
-type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean; rush: { current: boolean } };
+type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean; rush: { current: boolean }; settled?: boolean };
 const UNSURE = new THREE.Color("#6dff8b");
 
-export default function Core({ state, weights, pulses, stage, awake, rush }: Props) {
+export default function Core({ state, weights, pulses, stage, awake, rush, settled }: Props) {
   const rings = useMemo(
     () => {
       // Scale across all layers so they can be compared
@@ -91,7 +91,7 @@ export default function Core({ state, weights, pulses, stage, awake, rush }: Pro
   // Keeps the whole core inside its space at any window size
   const viewport = useThree((s) => s.viewport);
   const size = useThree((s) => s.size);
-  const intro = useRef({ time: 0, last: 0, rate: 1, still: matchMedia("(prefers-reduced-motion: reduce)").matches });
+  const intro = useRef({ time: settled ? END : 0, last: 0, rate: 1, still: matchMedia("(prefers-reduced-motion: reduce)").matches });
   const heartColor = useRef(new THREE.Color(MOOD.idle.color));
   const night = useRef(new THREE.Color("#7f93b0"));
   const roused = useRef(0);

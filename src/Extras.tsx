@@ -76,6 +76,7 @@ export const DEFAULTS = {
   width: 380,
   model: "mannix/llama3.1-8b-lexi",
   memory: true,
+  skin: "layers",
   keep: 2,
 };
 export type Settings = typeof DEFAULTS;
@@ -132,6 +133,14 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
           </select>
         </div>
         <div className="setting">
+          {heading("Core skin", "skin")}
+          <select id="set-skin" value={settings.skin} onChange={(e) => set("skin", e.target.value)}>
+            <option value="layers">Layer weights (your model)</option>
+            <option value="jarvis">Jarvis</option>
+            <option value="neuron">Neuron</option>
+          </select>
+        </div>
+        <div className="setting">
           {heading("Remember past chats", "memory")}
           <label className="check">
             <input id="set-memory" type="checkbox" checked={settings.memory} onChange={(e) => set("memory", e.target.checked)} />
@@ -167,7 +176,26 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
         </div>
         {status && <p role="status">{status}</p>}
         <button onClick={() => onChange(DEFAULTS)}>Return all to defaults</button>
-        <small>Shortcuts: Ctrl+N new chat, Ctrl+B show or hide chat, Ctrl+Shift+F focus mode, Ctrl+, settings, Esc close</small>
+      </div>
+    </div>
+  );
+}
+
+const SHORTCUTS = [
+  ["Ctrl+N", "New chat"], ["Ctrl+B", "Show or hide chat"], ["Ctrl+Shift+F", "Focus mode"],
+  ["Ctrl+,", "Settings"], ["Esc", "Close menus or leave focus mode"], ["F11", "Full screen"],
+  ["/help", "List the chat commands"],
+];
+
+export function ShortcutsMenu({ shown, onClose }: { shown: boolean; onClose: () => void }) {
+  return (
+    <div className={shown ? "modal shown" : "modal"} role="dialog" aria-label="Shortcuts"
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div>
+        <header>Shortcuts <IconButton icon="close" label="Close" onClick={onClose} /></header>
+        <table>
+          <tbody>{SHORTCUTS.map(([key, what]) => <tr key={key}><th>{key}</th><td>{what}</td></tr>)}</tbody>
+        </table>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import { invoke } from "@tauri-apps/api/core";
+import { JarvisCore, NeuronCore } from "./Skins";
 import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, unload, setModel, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
@@ -12,7 +13,7 @@ import { lookUp } from "./knowledge";
 import { KnowledgeMenu } from "./KnowledgeMenu";
 import { makeBackup, restoreBackup } from "./backup";
 import { remember, recall } from "./memory";
-import { Alerts, Drawer, exportChat, loadSettings, keepAlive, SettingsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
+import { Alerts, Drawer, exportChat, loadSettings, keepAlive, SettingsMenu, ShortcutsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
 import "./App.css";
 
 export default function App() {
@@ -25,6 +26,7 @@ export default function App() {
   const [open, setOpen] = useState(true);
   const [settings, setSettings] = useState(loadSettings);
   const [menu, setMenu] = useState(false);
+  const [help, setHelp] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [full, setFull] = useState(true);
   const [leaving, setLeaving] = useState(false);
@@ -259,6 +261,7 @@ export default function App() {
     function shortcut(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setMenu(false);
+        setHelp(false);
         setDrawer(false);
         setLibrary(false);
         setShowMemories(false);
@@ -404,7 +407,13 @@ export default function App() {
       <SettingsMenu onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
-          <Core state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} />
+          {settings.skin === "jarvis" ? (
+            <JarvisCore state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+          ) : settings.skin === "neuron" ? (
+            <NeuronCore state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+          ) : (
+            <Core state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+          )}
           <EffectComposer>
             <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
           </EffectComposer>
@@ -420,6 +429,7 @@ export default function App() {
       {/* Also stops clicks landing on panels that are not visible yet */}
       {!boot && intro && <div className="skipper" onClick={fastForward} />}
       {(drawer || library) && <div className="backdrop" onPointerDown={() => { setDrawer(false); setLibrary(false); }} />}
+      <ShortcutsMenu shown={help} onClose={() => setHelp(false)} />
       <KnowledgeMenu shown={library} onClose={() => setLibrary(false)} />
       <div className={boot ? "boot" : "boot gone"} role="status">
           <h2>STELLA boot sequence</h2>
@@ -452,6 +462,7 @@ export default function App() {
             )}
             <IconButton icon={full ? "windowed" : "fullscreen"} label="Full screen (F11)" onClick={toggleFull} />
             <IconButton icon="settings" label="Settings" onClick={() => setMenu(true)} />
+            <IconButton icon="help" label="Shortcuts" onClick={() => setHelp(true)} />
             <IconButton icon="focus" label="Focus mode" onClick={() => setFocus(true)} />
             {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
           </div>
@@ -523,7 +534,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.26
+          STELLA Terminal - v0.1.27
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">
