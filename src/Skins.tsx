@@ -11,7 +11,7 @@ export type SkinProps = {
 type Look = { color: string; spin: number; glow: number; busy: number };
 type Palette = Record<CoreState, Look>;
 
-const looks = (idle: string, thinking: string, speaking: string): Palette => ({
+export const looks = (idle: string, thinking: string, speaking: string): Palette => ({
   idle: { color: idle, spin: 0.12, glow: 0.8, busy: 0.15 },
   thinking: { color: thinking, spin: 0.9, glow: 1.1, busy: 1 },
   speaking: { color: speaking, spin: 0.35, glow: 1, busy: 0.6 },
@@ -22,7 +22,7 @@ const JARVIS = looks("#ff8a1f", "#ffb02e", "#ffc247");
 const NEURON = looks("#27a8d8", "#7ab8ff", "#4dffc3");
 
 // Boot timeline, placement and smooth mood changes shared by the skins
-function useRig(props: SkinProps, palette: Palette) {
+export function useRig(props: SkinProps, palette: Palette, fit: [number, number] = [6.5, 6.5]) {
   const viewport = useThree((s) => s.viewport);
   const size = useThree((s) => s.size);
   const group = useRef<THREE.Group>(null);
@@ -63,16 +63,17 @@ function useRig(props: SkinProps, palette: Palette) {
       (size.height / 2 - box.top - box.height / 2) * unit * k,
       0
     );
-    const full = Math.min(size.width, size.height);
+    const full = Math.min(size.width / fit[0], size.height / fit[1]);
+    const placed = Math.min(box.width / fit[0], box.height / fit[1]);
     // Fades in by growing when you switch skins
     const grow = 0.85 + 0.15 * ramp(now - run.born, 0, 0.6);
-    group.current.scale.setScalar(((full + (Math.min(box.width, box.height) - full) * k) * unit * grow) / 6.5);
+    group.current.scale.setScalar((full + (placed - full) * k) * unit * grow);
   });
 
   return { group, rig };
 }
 
-const glowing = { transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending };
+export const glowing = { transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending };
 
 function geometry(points: number[]) {
   const g = new THREE.BufferGeometry();

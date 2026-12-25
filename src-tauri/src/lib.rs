@@ -72,14 +72,14 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![weights::layer_weights, metrics::metrics, export_chat, save_backup, toggle_fullscreen, quit, set_model])
+        .invoke_handler(tauri::generate_handler![weights::layer_weights, weights::layer_samples, metrics::metrics, export_chat, save_backup, toggle_fullscreen, quit, set_model])
         .manage(Current(Mutex::new(MODEL.into())))
         .manage(metrics::Monitor::new())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 window.maximize()?; // where leaving full screen returns to
                 window.set_fullscreen(true)?;
-                window.set_title("S.T.E.L.L.A. - v0.1.27")?;
+                window.set_title("S.T.E.L.L.A. - v0.1.28")?;
             }
             Ok(())
         })

@@ -291,3 +291,17 @@ th { color: var(--yellow); }
 .setting { display: grid; gap: 6px; }
 .heading { display: flex; justify-content: space-between; align-items: center; }
 .modal small { opacity: 0.6; }
+
+.count { justify-self: end; align-self: flex-end; font-size: 0.75rem; opacity: 0.7; }
+.over { color: #ff6b5c; opacity: 1; font-weight: bold; }
+.knowledge li { align-items: center; }
+.knowledge li button.handle { flex: none; padding: 4px; cursor: grab; touch-action: none; }
+.knowledge li button:nth-child(2) { flex: 1; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: inherit; }
+.knowledge li.lifted { outline: 1px solid var(--green); }
+.knowledge ul { user-select: none; }
+.shared { display: inline-flex; color: #5fe3f0; }
+.handle svg, .shared svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.layer-tip {
+  position: fixed; z-index: 6; pointer-events: none; white-space: pre; padding: 8px 10px;
+  font: 12px Consolas, monospace; color: #ffd479; background: #120d02; border: 1px solid #ffb02e;
+}

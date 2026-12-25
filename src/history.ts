@@ -4,7 +4,7 @@ import type { Message } from "./ollama";
 export type Chat = { id: number; title: string; updated: number; messages: Message[] };
 export type Memory = { id: string; chat: number; text: string; vector: number[] };
 
-export type Knowledge = { id?: number; title: string; text: string; guests: boolean; vector?: number[] };
+export type Knowledge = { id?: number; title: string; text: string; guests: boolean; vector?: number[]; order?: number };
 
 export const db = new Dexie("stella") as Dexie & { chats: Table<Chat, number>; memories: Table<Memory, string>; knowledge: Table<Knowledge, number> };
 db.version(1).stores({ chats: "id, updated" });

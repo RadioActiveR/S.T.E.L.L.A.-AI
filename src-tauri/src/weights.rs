@@ -1,4 +1,5 @@
 // Reads each layer's ffn_norm weights from a GGUF model file
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 
@@ -35,44 +36,121 @@ fn skip(r: &mut R, kind: u32) -> io::Result<()> {
     r.seek_relative(size)
 }
 
-fn read(path: &str) -> io::Result<Vec<Vec<f32>>> {
-    let r = &mut BufReader::new(File::open(path)?);
+struct Tensor { dims: Vec<u64>, kind: u32, offset: u64 }
+
+// Opens the file and lists every tensor with where its data begins
+fn open(path: &str) -> io::Result<(R, HashMap<String, Tensor>)> {
+    let mut reader = BufReader::new(File::open(path)?);
+    let r = &mut reader;
     if &bytes::<4>(r)? != b"GGUF" { return Err(io::Error::other("not a GGUF file")); }
     u32_(r)?; // version
-    let (tensors, keys) = (u64_(r)?, u64_(r)?);
+    let (count, keys) = (u64_(r)?, u64_(r)?);
     let mut align = 32;
     for _ in 0..keys {
         let key = text(r)?;
         let kind = u32_(r)?;
         if key == "general.alignment" && kind == 4 { align = u32_(r)? as u64; } else { skip(r, kind)?; }
     }
-
-    let mut wanted = Vec::new();
-    for _ in 0..tensors {
+    let mut tensors = HashMap::new();
+    for _ in 0..count {
         let name = text(r)?;
-        let mut count = 1;
-        for _ in 0..u32_(r)? { count *= u64_(r)?; }
+        let dims = (0..u32_(r)?).map(|_| u64_(r)).collect::<io::Result<Vec<_>>>()?;
         let (kind, offset) = (u32_(r)?, u64_(r)?);
-        let layer = name.strip_prefix("blk.").and_then(|n| n.strip_suffix(".ffn_norm.weight"));
-        if let Some(Ok(layer)) = layer.map(str::parse::<usize>) {
-            if kind == 0 { wanted.push((layer, count as usize, offset)); } // 0 = F32
+        tensors.insert(name, Tensor { dims, kind, offset });
+    }
+    let start = r.stream_position()?.div_ceil(align) * align;
+    for t in tensors.values_mut() { t.offset += start; }
+    Ok((reader, tensors))
+}
+
+fn floats(r: &mut R, t: &Tensor) -> io::Result<Vec<f32>> {
+    if t.kind != 0 { return Err(io::Error::other("normalization weights are not F32")); }
+    r.seek(SeekFrom::Start(t.offset))?;
+    (0..t.dims.iter().product::<u64>()).map(|_| Ok(f32::from_le_bytes(bytes(r)?))).collect()
+}
+
+fn average(values: &[f32], groups: usize) -> Vec<f32> {
+    values.chunks(values.len().div_ceil(groups).max(1))
+        .map(|c| c.iter().map(|v| v.abs()).sum::<f32>() / c.len() as f32)
+        .collect()
+}
+
+fn half(bits: u16) -> f32 {
+    let sign = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let (exp, frac) = (((bits >> 10) & 31) as i32, (bits & 1023) as f32);
+    sign * if exp == 0 { frac * 2f32.powi(-24) } else { (1.0 + frac / 1024.0) * 2f32.powi(exp - 15) }
+}
+
+// Reads one weight, unpacking the compressed block that holds it
+fn weight(r: &mut R, t: &Tensor, index: u64) -> io::Result<f32> {
+    let (block, n) = (index / 32, (index % 32) as usize);
+    Ok(match t.kind {
+        0 => { r.seek(SeekFrom::Start(t.offset + index * 4))?; f32::from_le_bytes(bytes(r)?) }
+        1 => { r.seek(SeekFrom::Start(t.offset + index * 2))?; half(u16::from_le_bytes(bytes(r)?)) }
+        2 => { // Q4_0: a scale, then 16 bytes holding 32 four-bit values
+            r.seek(SeekFrom::Start(t.offset + block * 18))?;
+            let scale = half(u16::from_le_bytes(bytes(r)?));
+            let packed = bytes::<16>(r)?[n % 16];
+            let nibble = if n < 16 { packed & 15 } else { packed >> 4 };
+            (nibble as i32 - 8) as f32 * scale
+        }
+        8 => { // Q8_0: a scale, then 32 signed bytes
+            r.seek(SeekFrom::Start(t.offset + block * 34))?;
+            let scale = half(u16::from_le_bytes(bytes(r)?));
+            bytes::<32>(r)?[n] as i8 as f32 * scale
+        }
+        other => return Err(io::Error::other(format!("this model's compression (type {other}) is not supported yet"))),
+    })
+}
+
+// An 8 by 8 sample of connections, spread evenly across a matrix
+fn sample(r: &mut R, t: &Tensor) -> io::Result<Vec<f32>> {
+    let (inputs, outputs) = (t.dims[0], t.dims[1]);
+    let mut values = Vec::with_capacity(64);
+    for from in 0..8 {
+        for to in 0..8 {
+            let index = (to * outputs / 8 + outputs / 16) * inputs + from * inputs / 8 + inputs / 16;
+            values.push(weight(r, t, index)?);
         }
     }
-    wanted.sort();
-    let start = r.stream_position()?.div_ceil(align) * align;
+    Ok(values)
+}
 
-    wanted.into_iter().map(|(_, count, offset)| {
-        r.seek(SeekFrom::Start(start + offset))?;
-        let mut raw = vec![0; count * 4];
-        r.read_exact(&mut raw)?;
-        let values: Vec<f32> = raw.chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]).abs())
-            .collect();
-        // Average down to about 160 values per ring
-        Ok(values.chunks(count.div_ceil(160).max(1))
-            .map(|c| c.iter().sum::<f32>() / c.len() as f32)
-            .collect())
+#[derive(serde::Serialize)]
+pub struct Layer { norms: [Vec<f32>; 2], links: [Vec<f32>; 2] }
+
+fn find<'a>(tensors: &'a HashMap<String, Tensor>, layer: usize, name: &str) -> io::Result<&'a Tensor> {
+    let full = format!("blk.{layer}.{name}.weight");
+    tensors.get(&full).ok_or_else(|| io::Error::other(format!("{full} is missing")))
+}
+
+fn samples(path: &str) -> io::Result<Vec<Layer>> {
+    let (mut r, t) = open(path)?;
+    (0..).take_while(|i| t.contains_key(&format!("blk.{i}.attn_norm.weight"))).map(|i| {
+        Ok(Layer {
+            norms: [
+                average(&floats(&mut r, find(&t, i, "attn_norm")?)?, 8),
+                average(&floats(&mut r, find(&t, i, "ffn_norm")?)?, 8),
+            ],
+            links: [
+                sample(&mut r, find(&t, i, "attn_output")?)?,
+                sample(&mut r, find(&t, i, "ffn_down")?)?,
+            ],
+        })
     }).collect()
+}
+
+// About 160 values per ring for the Layer Weight Core
+fn read(path: &str) -> io::Result<Vec<Vec<f32>>> {
+    let (mut r, t) = open(path)?;
+    (0..).map_while(|i| t.get(&format!("blk.{i}.ffn_norm.weight")))
+        .map(|tensor| Ok(average(&floats(&mut r, tensor)?, 160)))
+        .collect()
+}
+
+#[tauri::command]
+pub async fn layer_samples(path: String) -> Result<Vec<Layer>, String> {
+    samples(&path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

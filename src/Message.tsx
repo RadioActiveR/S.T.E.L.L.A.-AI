@@ -14,6 +14,8 @@ const PATHS = {
   windowed: "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5",
   attach: "M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8",
   help: "M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.200-1.500 2.400M12 17.500v.500",
+  group: "M12 7a3 3 0 1 0 .1 0M5 19c0-8 14-8 14 0M5 8.500a2 2 0 1 0 .1 0M2 17c0-4 2-4.500 4-4M19 8.500a2 2 0 1 0 .1 0M22 17c0-4-2-4.500-4-4",
+  drag: "M9 6h.1M15 6h.1M9 12h.1M15 12h.1M9 18h.1M15 18h.1",
   power: "M12 3v9M7 6a8 8 0 1 0 10 0",
 };
 
@@ -34,6 +36,10 @@ function Copy({ text }: { text: string }) {
   }
   return <IconButton icon={done ? "done" : "copy"} label="Copy" onClick={copy} />;
 }
+
+export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
+);
 
 export function Time({ at }: { at?: number }) {
   if (!at) return null;

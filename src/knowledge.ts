@@ -1,10 +1,14 @@
 import { db, type Knowledge } from "./history";
 import { embed, similarity } from "./memory";
 
-export const listKnowledge = () => db.knowledge.toArray();
+const position = (e: Knowledge) => e.order ?? e.id ?? 0;
+export const listKnowledge = async () => (await db.knowledge.toArray()).sort((a, b) => position(a) - position(b));
+export const reorderKnowledge = (entries: Knowledge[]) =>
+  db.transaction("rw", db.knowledge, () => Promise.all(entries.map((e, order) => db.knowledge.update(e.id!, { order }))));
 export const deleteKnowledge = (id: number) => db.knowledge.delete(id);
 // The vector is left out on save, so an edited entry gets a fresh one
-export const saveKnowledge = ({ vector: _, ...entry }: Knowledge) => db.knowledge.put(entry);
+export const saveKnowledge = ({ vector: _, ...entry }: Knowledge) =>
+  db.knowledge.put({ ...entry, order: entry.order ?? Date.now() });
 
 // Splits a text or Markdown file into one entry per heading
 export async function importKnowledge(name: string, text: string) {
@@ -15,6 +19,7 @@ export async function importKnowledge(name: string, text: string) {
       title: heading ? heading[1].trim() : name.replace(/\.\w+$/, ""),
       text: heading ? part.slice(heading[0].length).trim() : part,
       guests: false,
+      order: Date.now(),
     };
   }).filter((e) => e.text);
   await db.knowledge.bulkAdd(entries);
@@ -54,6 +59,10 @@ export async function lookUp(question: string, owner: boolean): Promise<Knowledg
     .map((e) => ({ e, score: hits(e.title) ? 3 : hits(e.text) ? 2 : query && e.vector ? similarity(query, e.vector) : 0 }))
     .filter((m) => m.score > 0.6)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
-    .map((m) => m.e);
+    .map((m) => m.e)
+    // Every match, as far as the model's context comfortably allows
+    .reduce<Knowledge[]>((chosen, e) => {
+      const used = chosen.reduce((sum, c) => sum + Math.min(800, c.text.length), 0);
+      return used + Math.min(800, e.text.length) <= 4000 ? [...chosen, e] : chosen;
+    }, []);
 }

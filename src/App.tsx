@@ -3,6 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import { invoke } from "@tauri-apps/api/core";
 import { JarvisCore, NeuronCore } from "./Skins";
+import { DiagramCore, type LayerSample } from "./Diagram";
 import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, unload, setModel, MODEL, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, type Chat } from "./history";
@@ -286,6 +287,30 @@ export default function App() {
     return () => removeEventListener("keydown", shortcut);
   });
 
+  const [samples, setSamples] = useState<LayerSample[]>([]);
+  const [sampleError, setSampleError] = useState("");
+  const [run, setRun] = useState(0); // changing it restarts the skin's wake-up
+
+  useEffect(() => {
+    if (settings.skin !== "diagram" || rings === "loading") return;
+    setSamples([]);
+    setSampleError("");
+    modelPath()
+      .then((path) => invoke<LayerSample[]>("layer_samples", { path }))
+      .then(setSamples, (e) => setSampleError(String(e)));
+  }, [settings.skin, settings.model, rings]);
+
+  // Plays the boot screen and wake-up again. The model and chats are not touched.
+  function replayBoot() {
+    setMenu(false);
+    setFocus(false);
+    rush.current = false;
+    setIntro(true);
+    setBoot("Replaying the boot sequence");
+    setRun((n) => n + 1);
+    setTimeout(() => setBoot(""), 1500);
+  }
+
   async function save(list: Message[]) {
     await saveChat(chatId.current, list);
     await refresh();
@@ -404,15 +429,17 @@ export default function App() {
     >
       <CodeRain />
       <div className="veil" aria-hidden="true" />
-      <SettingsMenu onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
+      <SettingsMenu onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
-          {settings.skin === "jarvis" ? (
-            <JarvisCore state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+          {settings.skin === "diagram" ? (
+            <DiagramCore key={run} data={samples} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+          ) : settings.skin === "jarvis" ? (
+            <JarvisCore key={run} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : settings.skin === "neuron" ? (
-            <NeuronCore state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <NeuronCore key={run} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : (
-            <Core state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <Core key={run} state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           )}
           <EffectComposer>
             <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
@@ -480,6 +507,7 @@ export default function App() {
           <dl>
             <dt>Model</dt><dd>{MODEL}</dd>
             <dt>Rings</dt><dd>{rings}</dd>
+            {settings.skin === "diagram" && sampleError && <><dt>Diagram</dt><dd>{sampleError}</dd></>}
           </dl>
         </Panel>
         <Panel title="Tokens per second">
@@ -534,7 +562,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.27
+          STELLA Terminal - v0.1.28
           <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
         </header>
         <div className="log" aria-live="polite">

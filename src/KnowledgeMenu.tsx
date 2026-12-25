@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Knowledge } from "./history";
-import { deleteKnowledge, importKnowledge, listKnowledge, saveKnowledge, toMarkdown } from "./knowledge";
-import { IconButton } from "./Message";
+import { deleteKnowledge, importKnowledge, listKnowledge, reorderKnowledge, saveKnowledge, toMarkdown } from "./knowledge";
+import { Icon, IconButton } from "./Message";
 import { invoke } from "@tauri-apps/api/core";
 
 const BLANK: Knowledge = { title: "", text: "", guests: false };
@@ -18,6 +18,30 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
     setDoomed(0);
     setStatus("");
   }, [shown]);
+
+  const [dragging, setDragging] = useState(0);
+
+  function move(id: number, to: number) {
+    const from = entries.findIndex((e) => e.id === id);
+    if (to < 0 || to >= entries.length || from === to) return entries;
+    const next = [...entries];
+    next.splice(to, 0, ...next.splice(from, 1));
+    setEntries(next);
+    return next;
+  }
+
+  // Pointer events, because the desktop window blocks the browser's own drag and drop
+  function drag(x: number, y: number) {
+    if (!dragging) return;
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("li[data-id]");
+    if (row) move(dragging, entries.findIndex((e) => e.id === Number(row.dataset.id)));
+  }
+
+  function drop() {
+    if (!dragging) return;
+    setDragging(0);
+    reorderKnowledge(entries);
+  }
 
   async function attempt(work: () => Promise<string>) {
     try {
@@ -52,6 +76,7 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
         onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
       <textarea rows={5} placeholder="Notes about this person or topic" value={draft.text}
         onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+      <span className={draft.text.length > 800 ? "count over" : "count"}>{draft.text.length} / 800</span>
       <label className="check">
         <input type="checkbox" checked={draft.guests} onChange={(e) => setDraft({ ...draft, guests: e.target.checked })} />
         Allow guests
@@ -62,10 +87,28 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
         </button>
         {draft.id && <button onClick={() => setDraft(BLANK)}>Cancel</button>}
       </div>
-      <ul>
-        {entries.map((e) => (
-          <li key={e.id}>
-            <button title="Edit" onClick={() => setDraft(e)}>{e.title}{e.guests ? " (guests)" : ""}</button>
+      <ul onPointerMove={(e) => drag(e.clientX, e.clientY)} onPointerUp={drop} onPointerCancel={drop}>
+        {entries.map((e, i) => (
+          <li key={e.id} data-id={e.id} className={dragging === e.id ? "lifted" : ""}>
+            <button
+              className="handle" aria-label={`Move ${e.title}. Drag, or use the up and down keys`}
+              onPointerDown={(event) => {
+                event.currentTarget.releasePointerCapture(event.pointerId);
+                setDragging(e.id!);
+              }}
+              onKeyDown={(event) => {
+                const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+                if (step) {
+                  event.preventDefault();
+                  reorderKnowledge(move(e.id!, i + step));
+                }
+              }}
+            >
+              <Icon name="drag" />
+            </button>
+            <button title="Edit" onClick={() => setDraft(e)}>{e.title}</button>
+            {e.text.length > 800 && <span className="over" title="Over 800 characters">!</span>}
+            {e.guests && <span className="shared" title="Guests can see this" aria-label="Guests can see this"><Icon name="group" /></span>}
             <button aria-label="Delete entry" onClick={() => remove(e.id!)}>{doomed === e.id ? "Sure?" : "×"}</button>
           </li>
         ))}

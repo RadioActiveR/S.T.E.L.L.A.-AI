@@ -99,7 +99,8 @@ export function loadSettings(): Settings {
   }
 }
 
-export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onImport, status }: {
+export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onImport, status, onReplay }: {
+  onReplay: () => void;
   settings: Settings; onChange: (s: Settings) => void; onClose: () => void; shown: boolean;
   onExport: () => void; onImport: (file: File) => void; status: string;
 }) {
@@ -135,7 +136,8 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
         <div className="setting">
           {heading("Core skin", "skin")}
           <select id="set-skin" value={settings.skin} onChange={(e) => set("skin", e.target.value)}>
-            <option value="layers">Layer weights (your model)</option>
+            <option value="layers">Layer Weight Core</option>
+            <option value="diagram">Layer Weight Diagram</option>
             <option value="jarvis">Jarvis</option>
             <option value="neuron">Neuron</option>
           </select>
@@ -163,6 +165,7 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
             onChange={(e) => set("keep", Number(e.target.value))} />
           <span>{KEEP[settings.keep] < 0 ? "While STELLA is open" : `${KEEP[settings.keep]} minutes after the last message`}</span>
         </div>
+        <button onClick={onReplay}>Replay boot sequence</button>
         <div className="backup">
           <button onClick={onExport}>Export backup</button>
           <label className="pick">
