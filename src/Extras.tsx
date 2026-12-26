@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { IconButton } from "./Message";
 import { listModels } from "./ollama";
 import { SYSTEM_PROMPT, upgradePrompt } from "./prompt";
+import { ResizableText } from "./ResizableText";
 import type { Chat } from "./history";
 
 export const HELP = `/new    start a new chat
@@ -39,67 +40,6 @@ export function Alerts({ problems }: { problems: { id: string; text: string }[] 
   );
 }
 
-type Props = {
-  chats: Chat[]; current: number; busy: boolean; doomed: number;
-  onOpen: (chat: Chat) => void; onDelete: (id: number) => void;
-  onExport: (chat: Chat) => void; onClose: () => void; shown: boolean;
-  onRename: (id: number, title: string) => void; onPin: (chat: Chat) => void;
-};
-
-export function Drawer({ chats, current, busy, doomed, onOpen, onDelete, onExport, onClose, shown, onRename, onPin }: Props) {
-  const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState<{ id: number; title: string } | null>(null);
-
-  useEffect(() => {
-    if (!shown) setEditing(null);
-  }, [shown]);
-
-  function finish() {
-    const title = editing?.title.trim();
-    if (editing && title) onRename(editing.id, title);
-    setEditing(null);
-  }
-  const wanted = query.toLowerCase();
-  const found = chats.filter((c) => c.messages.some((m) => m.content.toLowerCase().includes(wanted)));
-
-  return (
-    <div className={shown ? "drawer shown" : "drawer"}>
-      <header>Saved chats <IconButton icon="close" label="Close" onClick={onClose} /></header>
-      <input placeholder="Search chats" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <ul>
-        {found.map((c) => (
-          <li key={c.id} className={c.id === current ? "current" : ""}>
-            <span className={c.pinned ? "pinned" : ""}>
-              <IconButton icon="pin" label={c.pinned ? "Unpin" : "Pin to top"} onClick={() => onPin(c)} />
-            </span>
-            {editing?.id === c.id ? (
-              <input
-                autoFocus aria-label="Chat name" maxLength={60} value={editing.title}
-                onChange={(e) => setEditing({ id: c.id, title: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") finish();
-                  if (e.key === "Escape") {
-                    e.stopPropagation();
-                    setEditing(null);
-                  }
-                }}
-                onBlur={finish}
-              />
-            ) : (
-              <button className="title" disabled={busy} title={c.title} onClick={() => onOpen(c)}>{c.title}</button>
-            )}
-            <IconButton icon="edit" label="Rename" onClick={() => setEditing({ id: c.id, title: c.title })} />
-            <IconButton icon="download" label="Export" onClick={() => onExport(c)} />
-            <button disabled={busy} aria-label="Delete chat" onClick={() => onDelete(c.id)}>
-              {doomed === c.id ? "Sure?" : "×"}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {!found.length && <p>No chats found</p>}
-    </div>
-  );
-}
 
 export const DEFAULTS = {
   prompt: SYSTEM_PROMPT,
@@ -191,9 +131,9 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
           </div>
           {!builtIn && <small>This model has no built-in prompt.</small>}
           {own ? (
-            <textarea id="set-prompt" rows={8} readOnly value={builtIn} />
+            <ResizableText key="own" id="set-prompt" rows={8} readOnly value={builtIn} />
           ) : (
-            <textarea id="set-prompt" rows={8} value={settings.prompt} onChange={(e) => set("prompt", e.target.value)} />
+            <ResizableText key="stella" id="set-prompt" rows={8} value={settings.prompt} onChange={(e) => set("prompt", e.target.value)} />
           )}
         </div>
         <div className="setting">

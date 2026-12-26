@@ -18,6 +18,7 @@ const PATHS = {
   drag: "M9 6h.1M15 6h.1M9 12h.1M15 12h.1M9 18h.1M15 18h.1",
   pin: "M9 4h6l-1 6 4 4H6l4-4zM12 14v6",
   edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+  dots: "M12 5h.1M12 12h.1M12 19h.1",
   power: "M12 3v9M7 6a8 8 0 1 0 10 0",
 };
 

@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import type { Message } from "./ollama";
 
-export type Chat = { id: number; title: string; updated: number; messages: Message[]; renamed?: boolean; pinned?: boolean };
+export type Chat = { id: number; title: string; updated: number; messages: Message[]; renamed?: boolean; pinned?: boolean; order?: number };
 export type Memory = { id: string; chat: number; text: string; vector: number[] };
 
 export type Knowledge = { id?: number; title: string; text: string; guests: boolean; vector?: number[]; order?: number };
@@ -15,8 +15,12 @@ db.version(3).stores({ chats: "id, updated", memories: "id, chat", knowledge: "+
 // Pinned chats first, then the most recently used
 export const listChats = async () => {
   const chats = await db.chats.orderBy("updated").reverse().toArray();
-  return chats.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+  // Then your own order. Chats you have not placed yet stay at the top, newest first.
+  const place = (c: Chat) => c.order ?? -1;
+  return chats.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || place(a) - place(b));
 };
+export const reorderChats = (chats: Chat[]) =>
+  db.transaction("rw", db.chats, () => Promise.all(chats.map((c, order) => db.chats.update(c.id, { order }))));
 export const renameChat = (id: number, title: string) => db.chats.update(id, { title, renamed: true });
 export const pinChat = (id: number, pinned: boolean) => db.chats.update(id, { pinned });
 export const deleteChat = async (id: number) => {

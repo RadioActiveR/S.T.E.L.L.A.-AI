@@ -329,3 +329,21 @@ th { color: var(--yellow); }
 .drawer li.current button.title { border-color: var(--green); }
 .pinned button.icon { color: var(--yellow); }
 .pinned svg { fill: currentColor; }
+
+/* Hover lift for the main buttons */
+.chats, .nap, .input > button:last-child { transition: translate 0.18s ease, box-shadow 0.18s ease, scale 0.1s, filter 0.1s; }
+.chats:hover:not(:disabled), .nap:hover:not(:disabled), .input > button:last-child:hover { translate: 0 -2px; box-shadow: 0 0 14px currentColor; filter: brightness(1.2); }
+@media (prefers-reduced-motion: reduce) { .chats, .nap, .input > button:last-child { transition: none; } }
+
+.drawer ul, .knowledge ul { position: relative; user-select: none; }
+.drawer ul { flex: 1; min-height: 0; overflow-x: hidden; }
+.drawer li button.handle { flex: none; padding: 4px; cursor: grab; touch-action: none; }
+.drawer li.lifted, .knowledge li.lifted { position: relative; z-index: 2; scale: 1.03; outline: 1px solid var(--green); background: #06181a; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6); cursor: grabbing; }
+.drawer li button.dots { flex: none; }
+.dots svg, .pinned svg, .popup svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
+.pinned { display: inline-flex; color: var(--yellow); }
+.popup { position: absolute; z-index: 5; right: 12px; display: grid; min-width: 150px; padding: 4px; background: #062a30; border: 1px solid #5fe3f0; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6); animation: from-nothing 0.15s ease; }
+.popup button { display: flex; align-items: center; gap: 8px; text-align: left; color: #c9fbff; border-color: transparent; background: none; }
+.popup button:hover { border-color: #5fe3f0; }
+.resizable { display: grid; gap: 4px; }
+.resizable button { justify-self: end; }

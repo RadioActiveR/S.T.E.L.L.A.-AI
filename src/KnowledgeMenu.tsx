@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Knowledge } from "./history";
 import { deleteKnowledge, importKnowledge, listKnowledge, reorderKnowledge, saveKnowledge, toMarkdown } from "./knowledge";
+import { ResizableText } from "./ResizableText";
+import { useSortable } from "./useSortable";
 import { Icon, IconButton } from "./Message";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -19,8 +21,6 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
     setStatus("");
   }, [shown]);
 
-  const [dragging, setDragging] = useState(0);
-
   function move(id: number, to: number) {
     const from = entries.findIndex((e) => e.id === id);
     if (to < 0 || to >= entries.length || from === to) return entries;
@@ -29,19 +29,7 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
     setEntries(next);
     return next;
   }
-
-  // Pointer events, because the desktop window blocks the browser's own drag and drop
-  function drag(x: number, y: number) {
-    if (!dragging) return;
-    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("li[data-id]");
-    if (row) move(dragging, entries.findIndex((e) => e.id === Number(row.dataset.id)));
-  }
-
-  function drop() {
-    if (!dragging) return;
-    setDragging(0);
-    reorderKnowledge(entries);
-  }
+  const sort = useSortable(move, () => reorderKnowledge(entries));
 
   async function attempt(work: () => Promise<string>) {
     try {
@@ -74,7 +62,7 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
       <header>Intelligence <IconButton icon="close" label="Close" onClick={onClose} /></header>
       <input placeholder="Title" value={draft.title}
         onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-      <textarea rows={5} placeholder="Notes about this person or topic" value={draft.text}
+      <ResizableText rows={5} placeholder="Notes about this person or topic" value={draft.text}
         onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
       <span className={draft.text.length > 800 ? "count over" : "count"}>{draft.text.length} / 800</span>
       <label className="check">
@@ -87,15 +75,12 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
         </button>
         {draft.id && <button onClick={() => setDraft(BLANK)}>Cancel</button>}
       </div>
-      <ul onPointerMove={(e) => drag(e.clientX, e.clientY)} onPointerUp={drop} onPointerCancel={drop}>
+      <ul ref={sort.list}>
         {entries.map((e, i) => (
-          <li key={e.id} data-id={e.id} className={dragging === e.id ? "lifted" : ""}>
+          <li key={e.id} data-id={e.id} className={sort.dragging === e.id ? "lifted" : ""}>
             <button
               className="handle" aria-label={`Move ${e.title}. Drag, or use the up and down keys`}
-              onPointerDown={(event) => {
-                event.currentTarget.releasePointerCapture(event.pointerId);
-                setDragging(e.id!);
-              }}
+              onPointerDown={(event) => sort.start(e.id!, event)}
               onKeyDown={(event) => {
                 const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
                 if (step) {
@@ -116,7 +101,7 @@ export function KnowledgeMenu({ shown, onClose }: { shown: boolean; onClose: () 
       {!entries.length && <p>No entries yet</p>}
       <div className="row">
         <label className="pick">
-          Import file
+          Import
           <input type="file" accept=".txt,.md" onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) attempt(async () => `Added ${await importKnowledge(file.name, await file.text())} entries`);

@@ -12,12 +12,13 @@ import { listChats, saveChat, deleteChat, renameChat, pinChat, type Chat } from 
 import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import { isOwner, speakerLine, withoutTag } from "./prompt";
 import { readAttachment, TYPES } from "./attachments";
+import { Drawer } from "./SavedChats";
 import Reply, { IconButton, Time } from "./Message";
 import { lookUp } from "./knowledge";
 import { KnowledgeMenu } from "./KnowledgeMenu";
 import { makeBackup, restoreBackup } from "./backup";
 import { remember, recall } from "./memory";
-import { Alerts, Drawer, exportChat, loadSettings, keepAlive, SettingsMenu, ShortcutsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
+import { Alerts, exportChat, loadSettings, keepAlive, SettingsMenu, ShortcutsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
 import "./App.css";
 
 export default function App() {
@@ -523,7 +524,8 @@ export default function App() {
           onOpen={(c) => { show(c.id, c.messages); setOpen(true); setDrawer(false); }}
           onDelete={remove} onExport={download} onClose={() => setDrawer(false)}
           onRename={(id, title) => renameChat(id, title).then(refresh)}
-          onPin={(c) => pinChat(c.id, !c.pinned).then(refresh)} />
+          onPin={(c) => pinChat(c.id, !c.pinned).then(refresh)}
+          onReorder={refresh} />
       {/* Also stops clicks landing on panels that are not visible yet */}
       {!boot && intro && <div className="skipper" onClick={fastForward} />}
       {(drawer || library) && <div className="backdrop" onPointerDown={() => { setDrawer(false); setLibrary(false); }} />}
@@ -634,7 +636,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.32
+          STELLA Terminal - v0.1.33
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
