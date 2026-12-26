@@ -5,7 +5,7 @@ import { END, RINGS_AT, SLIDE_AT, SLIDE_FOR, ignite, ramp, type CoreState, type 
 
 export type SkinProps = {
   state: CoreState; pulses: { current: Pulse[] }; stage: RefObject<HTMLDivElement | null>;
-  awake: boolean; rush: { current: boolean }; settled: boolean;
+  awake: boolean; rush: { current: boolean }; settled: boolean; dying?: { current: boolean };
 };
 
 type Look = { color: string; spin: number; glow: number; busy: number };
@@ -40,9 +40,13 @@ export function useRig(props: SkinProps, palette: Palette, fit: [number, number]
     const ease = 1 - Math.exp(-delta * 4);
     if (!run.born) run.born = now;
     if (props.awake) {
-      if (run.still) run.time = END;
+      if (run.still) run.time = props.dying?.current ? 0 : END;
+      if (props.dying?.current && run.rate > 0) {
+        run.rate = -1.2;
+        run.time = Math.min(run.time, END);
+      }
       if (props.rush.current && run.rate === 1) run.rate = Math.max(1, (END - run.time) / 0.5);
-      if (run.last) run.time = Math.min(END + 1, run.time + (now - run.last) * run.rate);
+      if (run.last) run.time = Math.max(0, Math.min(END + 1, run.time + (now - run.last) * run.rate));
       run.last = now;
     }
     run.color.lerp(goalColor.current.set(goal.color), ease);

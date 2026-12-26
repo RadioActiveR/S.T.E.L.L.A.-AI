@@ -68,10 +68,10 @@ function makeRing(radius: number, values?: number[]) {
   return geometry;
 }
 
-type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean; rush: { current: boolean }; settled?: boolean };
+type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean; rush: { current: boolean }; settled?: boolean; dying?: { current: boolean } };
 const UNSURE = new THREE.Color("#6dff8b");
 
-export default function Core({ state, weights, pulses, stage, awake, rush, settled }: Props) {
+export default function Core({ state, weights, pulses, stage, awake, rush, settled, dying }: Props) {
   const rings = useMemo(
     () => {
       // Scale across all layers so they can be compared
@@ -153,9 +153,13 @@ export default function Core({ state, weights, pulses, stage, awake, rush, settl
     // The wake-up has its own clock, so a click can fast-forward it
     const run = intro.current;
     if (awake) {
-      if (run.still) run.time = END;
+      if (run.still) run.time = dying?.current ? 0 : END;
+      if (dying?.current && run.rate > 0) {
+        run.rate = -1.2; // shutting down plays the wake-up backwards
+        run.time = Math.min(run.time, END);
+      }
       if (rush.current && run.rate === 1) run.rate = Math.max(1, (END - run.time) / 0.5);
-      if (run.last) run.time = Math.min(END + 1, run.time + (clockNow - run.last) * run.rate);
+      if (run.last) run.time = Math.max(0, Math.min(END + 1, run.time + (clockNow - run.last) * run.rate));
       run.last = clockNow;
     }
     if (before.current === "sleeping" && state !== "sleeping") roused.current = clockNow;

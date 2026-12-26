@@ -57,6 +57,8 @@ export default function App() {
   const [library, setLibrary] = useState(false);
   const [focus, setFocus] = useState(false);
   const [notice, setNotice] = useState("");
+  const [off, setOff] = useState(false); // the shutdown sequence is playing
+  const dying = useRef(false);
   const pulses = useRef<Pulse[]>([]);
   const chatId = useRef(Date.now());
   const abort = useRef<AbortController | null>(null);
@@ -225,7 +227,7 @@ export default function App() {
   const [intro, setIntro] = useState(true);
   const rush = useRef(false);
   const asleep = !boot && !intro && !busy && !waking && loaded === null;
-  const shown: CoreState = waking ? "thinking" : asleep ? "sleeping" : state;
+  const shown: CoreState = off ? "idle" : waking ? "thinking" : asleep ? "sleeping" : state;
   const label = waking ? "waking" : asleep ? "asleep" : state;
 
   // The wake-up lasts about 6.5 seconds once the boot screen goes
@@ -284,6 +286,7 @@ export default function App() {
   // Keyboard shortcuts. Re-attached on every render so they see current state.
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
+      if (off) return;
       if (e.key === "Escape") {
         setMenu(false);
         setHelp(false);
@@ -323,6 +326,28 @@ export default function App() {
       .then((path) => invoke<LayerSample[]>("layer_samples", { path }))
       .then(setSamples, (e) => setSampleError(String(e)));
   }, [settings.skin, settings.model, rings]);
+
+
+  // Panels away, lights out ring by ring, then quit. A replay boots again instead.
+  function shutDown(replay: boolean) {
+    if (off) return;
+    abort.current?.abort();
+    setOff(true);
+    setLeaving(false);
+    setMenu(false);
+    setHelp(false);
+    setDrawer(false);
+    setLibrary(false);
+    setShowMemories(false);
+    setFocus(true);
+    setTimeout(() => (dying.current = true), 700);
+    setTimeout(() => {
+      if (!replay) return void invoke("quit");
+      dying.current = false;
+      setOff(false);
+      replayBoot();
+    }, 6200);
+  }
 
   // Plays the boot screen and wake-up again. The model and chats are not touched.
   function replayBoot() {
@@ -500,24 +525,31 @@ export default function App() {
 
   return (
     <main
-      className={`hud ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
+      className={`hud${off ? " dying" : ""} ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
       style={{ "--chat": `${settings.width}px` } as React.CSSProperties}
     >
       {hovering && <div className="drop-here">Drop to attach</div>}
+      {off && (
+        <>
+          <div className="skipper" />
+          <p className="farewell" role="status">Shutting down</p>
+          <div className="collapse" aria-hidden="true" />
+        </>
+      )}
       <CodeRain />
       <div className="veil" aria-hidden="true" />
-      <SettingsMenu builtIn={info.system} onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
+      <SettingsMenu onReplayOff={() => shutDown(true)} builtIn={info.system} onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
-          <Explorer active={focus && !menu && !help}>
+          <Explorer active={focus && !menu && !help && !off}>
           {settings.skin === "diagram" ? (
-            <DiagramCore key={run} data={samples} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <DiagramCore key={run} dying={dying} data={samples} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : settings.skin === "jarvis" ? (
-            <JarvisCore key={run} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <JarvisCore key={run} dying={dying} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : settings.skin === "neuron" ? (
-            <NeuronCore key={run} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <NeuronCore key={run} dying={dying} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : (
-            <Core key={run} state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <Core key={run} dying={dying} state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           )}
           </Explorer>
           <EffectComposer>
@@ -526,7 +558,7 @@ export default function App() {
         </Canvas>
       </div>
       <Alerts problems={problems} />
-      {focus && (
+      {focus && !off && (
         <div className="leave"><IconButton icon="close" label="Leave focus mode" onClick={() => setFocus(false)} /></div>
       )}
         <Drawer shown={drawer} chats={chats} current={chatId.current} busy={busy} doomed={doomed}
@@ -565,7 +597,7 @@ export default function App() {
         <div className="crown">
           <div className="restore">
             {leaving ? (
-              <button className="small" autoFocus onBlur={() => setLeaving(false)} onClick={() => invoke("quit")}>Exit?</button>
+              <button className="small" autoFocus onBlur={() => setLeaving(false)} onClick={() => shutDown(false)}>Exit?</button>
             ) : (
               <IconButton icon="power" label="Shut down STELLA" onClick={() => setLeaving(true)} />
             )}
@@ -646,7 +678,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.34
+          STELLA Terminal - v0.1.35
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}

@@ -43,6 +43,7 @@ export function Alerts({ problems }: { problems: { id: string; text: string }[] 
 
 export const DEFAULTS = {
   prompt: SYSTEM_PROMPT,
+  myPrompt: "", // your saved default; empty means the built-in one
   refresh: 500,
   width: 380,
   model: "mannix/llama3.1-8b-lexi",
@@ -53,6 +54,9 @@ export const DEFAULTS = {
   keep: 2,
 };
 export type Settings = typeof DEFAULTS;
+
+// What "reset" goes back to: the built-in values, plus your own default prompt
+export const defaultsFor = (s: Settings): Settings => ({ ...DEFAULTS, prompt: s.myPrompt || DEFAULTS.prompt, myPrompt: s.myPrompt });
 
 // Slider positions; -1 keeps the model until STELLA closes
 const KEEP = [5, 15, 30, 60, -1];
@@ -72,8 +76,8 @@ export function loadSettings(): Settings {
   }
 }
 
-export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onImport, status, onReplay, builtIn }: {
-  onReplay: () => void; builtIn: string;
+export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onImport, status, onReplay, onReplayOff, builtIn }: {
+  onReplay: () => void; onReplayOff: () => void; builtIn: string;
   settings: Settings; onChange: (s: Settings) => void; onClose: () => void; shown: boolean;
   onExport: () => void; onImport: (file: File) => void; status: string;
 }) {
@@ -83,14 +87,15 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
   }, [shown]);
 
   const own = !!builtIn && settings.own.includes(settings.model);
+  const base = defaultsFor(settings);
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => onChange({ ...settings, [key]: value });
 
   // Kept outside the <label>, so clicking a label never triggers a reset
   const heading = (title: string, key: keyof Settings) => (
     <div className="heading">
       <label htmlFor={`set-${key}`}>{title}</label>
-      <button className="small" aria-label={`Reset ${title} to default`} disabled={settings[key] === DEFAULTS[key]}
-        onClick={() => set(key, DEFAULTS[key])}>
+      <button className="small" aria-label={`Reset ${title} to default`} disabled={settings[key] === base[key]}
+        onClick={() => set(key, base[key])}>
         Reset
       </button>
     </div>
@@ -130,6 +135,17 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
             <button aria-pressed={own} disabled={!builtIn} onClick={() => set("own", [...settings.own, settings.model])}>Model's own</button>
           </div>
           {!builtIn && <small>This model has no built-in prompt.</small>}
+          {!own && (
+            <div className="row">
+              <button disabled={!settings.prompt.trim() || settings.prompt === base.prompt}
+                onClick={() => set("myPrompt", settings.prompt)}>
+                {settings.prompt === base.prompt ? "Saved as default" : "Save as default"}
+              </button>
+              {settings.myPrompt && (
+                <button onClick={() => onChange({ ...settings, myPrompt: "", prompt: DEFAULTS.prompt })}>Restore built-in</button>
+              )}
+            </div>
+          )}
           {own ? (
             <ResizableText key="own" id="set-prompt" rows={8} readOnly value={builtIn} />
           ) : (
@@ -148,7 +164,10 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
             onChange={(e) => set("keep", Number(e.target.value))} />
           <span>{KEEP[settings.keep] < 0 ? "While STELLA is open" : `${KEEP[settings.keep]} minutes after the last message`}</span>
         </div>
-        <button onClick={onReplay}>Replay boot sequence</button>
+        <div className="row">
+          <button onClick={onReplay}>Replay boot sequence</button>
+          <button onClick={onReplayOff}>Replay shutdown</button>
+        </div>
         <div className="backup">
           <button onClick={onExport}>Export backup</button>
           <label className="pick">
@@ -161,7 +180,7 @@ export function SettingsMenu({ settings, onChange, onClose, shown, onExport, onI
           </label>
         </div>
         {status && <p role="status">{status}</p>}
-        <button onClick={() => onChange(DEFAULTS)}>Return all to defaults</button>
+        <button onClick={() => onChange(base)}>Return all to defaults</button>
       </div>
     </div>
   );
