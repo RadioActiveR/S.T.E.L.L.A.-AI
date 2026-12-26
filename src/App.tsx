@@ -107,7 +107,7 @@ export default function App() {
         await checkLoaded();
         setBoot("");
       },
-      (e) => setBoot(`Model did not load: ${e}`)
+      (e) => (intro ? setBoot(`Model did not load: ${e}`) : setNotice(`Model did not load: ${e}`))
     );
   }, [rings]);
 
@@ -337,6 +337,7 @@ export default function App() {
 
   // "wake up" and "go to sleep" work the button, and the app writes the reply
   async function obey(wake: boolean, text: string) {
+    const id = chatId.current;
     setDraft("");
     const sleeping = loaded === null;
     let reply = wake ? "I'm already awake." : "I'm already asleep.";
@@ -358,8 +359,8 @@ export default function App() {
     const list: Message[] = [...messages,
       { role: "user", content: text, time: Date.now() },
       { role: "assistant", content: reply, time: Date.now() }];
-    setMessages(list);
-    await save(list);
+    if (id === chatId.current) setMessages(list);
+    await save(list, id);
   }
 
   const [info, setInfo] = useState<ModelInfo>({ thinking: false, system: "" });
@@ -373,12 +374,16 @@ export default function App() {
   }, [settings.model, rings]);
   const own = !!info.system && settings.own.includes(settings.model);
 
-  async function save(list: Message[]) {
-    await saveChat(chatId.current, list);
+  // Pass the id the work started in, so switching chats cannot redirect it
+  async function save(list: Message[], id = chatId.current) {
+    await saveChat(id, list);
     await refresh();
   }
 
+  const [fresh, setFresh] = useState(0); // replays the new-chat animation
+
   function show(id: number, list: Message[]) {
+    if (!list.length) setFresh((n) => n + 1);
     chatId.current = id;
     setMessages(list);
     setError("");
@@ -396,6 +401,10 @@ export default function App() {
     await refresh();
   }
 
+  useEffect(() => {
+    if (!drawer) setDoomed(0);
+  }, [drawer]);
+
   // Drops the last reply and asks again
   function regenerate() {
     const last = messages.map((m) => m.role).lastIndexOf("user");
@@ -412,6 +421,7 @@ export default function App() {
     if (order) return obey(order[1].toLowerCase() === "wake up", text);
     setNotice("");
     const history: Message[] = redo ?? [...messages, { role: "user", content: body ? text : `${isOwner(text) ? "r> " : ""}Look at ${file?.name}`, time: Date.now(), file }];
+    const id = chatId.current;
     let reply = "";
     let answered = 0;
     setMessages(history);
@@ -422,7 +432,7 @@ export default function App() {
     setError("");
     setState("thinking");
     abort.current = new AbortController();
-    await save(history);
+    await save(history, id);
 
     try {
       const question = history[history.length - 1].content;
@@ -478,14 +488,13 @@ export default function App() {
       setError(`Couldn't get a reply. Check that Ollama is open. (${e})`);
       setState("error");
     } finally {
-      await checkLoaded();
       // Also keeps a partial reply if you press Stop
       if (reply) {
         const full: Message[] = [...history, { role: "assistant", content: reply, time: answered }];
-        const id = chatId.current;
-        await save(full);
+        await save(full, id);
         if (settings.memory) remember(id, full).catch((e) => setNotice(`Memory unavailable: ${e}`));
       }
+      await checkLoaded();
     }
   }
 
@@ -624,6 +633,7 @@ export default function App() {
 
       {/* Collapsed rather than removed, so a half-typed message survives */}
       <aside className="chat">
+        {fresh > 0 && <div key={fresh} className="sweep" aria-hidden="true" />}
         <div
           className="grip" role="separator" tabIndex={0} aria-label="Resize chat" aria-orientation="vertical"
           onDoubleClick={() => resize(DEFAULTS.width)}
@@ -636,7 +646,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.33
+          STELLA Terminal - v0.1.34
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}

@@ -347,3 +347,13 @@ th { color: var(--yellow); }
 .popup button:hover { border-color: #5fe3f0; }
 .resizable { display: grid; gap: 4px; }
 .resizable button { justify-self: end; }
+
+/* New chat: the terminal edge glows once while a faint line scans down */
+.sweep { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; animation: edge 0.9s ease-out forwards; }
+.sweep::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; top: 0; background: var(--green); box-shadow: 0 0 12px var(--green); animation: scan 0.7s ease-out forwards; }
+@keyframes edge {
+  0% { box-shadow: inset 0 0 0 1px var(--green), inset 0 0 22px rgba(109, 255, 139, 0.35); }
+  100% { box-shadow: inset 0 0 0 1px transparent, inset 0 0 22px transparent; }
+}
+@keyframes scan { from { top: 0; opacity: 0.7; } to { top: 100%; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sweep::after { display: none; } }
