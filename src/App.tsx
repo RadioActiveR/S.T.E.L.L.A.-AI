@@ -343,10 +343,28 @@ export default function App() {
     setTimeout(() => (dying.current = true), 700);
     setTimeout(() => {
       if (!replay) return void invoke("quit");
-      dying.current = false;
-      setOff(false);
-      replayBoot();
+      revive();
     }, 6200);
+  }
+
+  // After a replayed shutdown: no boot screen, just a fade and the panels sliding back
+  function revive() {
+    dying.current = false;
+    setOff(false);
+    setFocus(false);
+    setRun((n) => n + 1); // a fresh core, already lit
+    const fade = (selector: string, frames: Keyframe[], delay = 0) =>
+      document.querySelector(selector)?.animate(frames, { duration: 1400, delay, easing: "ease", fill: "backwards" });
+    fade(".hud > .space", [{ opacity: 0 }, { opacity: 1 }]);
+    fade(".hud > .veil", [{ opacity: 1 }, { opacity: 0 }]);
+    fade(".hud > .visor", [{ opacity: 0 }, {}], 300);
+    fade(".hud > .rain", [{ opacity: 0 }, {}], 300);
+    for (const panel of document.querySelectorAll(".hud > aside")) {
+      const from = panel.classList.contains("left") ? "-60px" : "60px";
+      panel.animate([{ translate: `${from} 0`, opacity: 0 }, { translate: "0 0", opacity: 1 }], {
+        duration: 700, delay: 500, easing: "cubic-bezier(0.2, 1.35, 0.4, 1)", fill: "backwards",
+      });
+    }
   }
 
   // Plays the boot screen and wake-up again. The model and chats are not touched.
@@ -678,7 +696,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.35
+          STELLA Terminal - v0.1.36
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
