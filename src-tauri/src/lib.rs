@@ -89,7 +89,10 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.maximize()?; // where leaving full screen returns to
                 window.set_fullscreen(true)?;
-                window.set_title("S.T.E.L.L.A. - v0.1.36")?;
+                window.set_title("S.T.E.L.L.A. - v0.1.37")?;
+                // Simpler emblem for the title bar; the taskbar keeps the app's own icon
+                let small = tauri::image::Image::new(include_bytes!("../icons/title.rgba"), 64, 64);
+                window.set_icon(small)?;
             }
             Ok(())
         })
