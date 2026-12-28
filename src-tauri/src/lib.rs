@@ -72,6 +72,10 @@ fn toggle_fullscreen(window: tauri::WebviewWindow) -> tauri::Result<bool> {
 // Runs the same cleanup as closing the window
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
+    // Hide first, so unloading the models does not leave a black window on screen
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
     app.exit(0);
 }
 
@@ -89,10 +93,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.maximize()?; // where leaving full screen returns to
                 window.set_fullscreen(true)?;
-                window.set_title("S.T.E.L.L.A. - v0.1.37")?;
-                // Simpler emblem for the title bar; the taskbar keeps the app's own icon
-                let small = tauri::image::Image::new(include_bytes!("../icons/title.rgba"), 64, 64);
-                window.set_icon(small)?;
+                window.set_title("S.T.E.L.L.A. - v0.1.38")?;
             }
             Ok(())
         })
