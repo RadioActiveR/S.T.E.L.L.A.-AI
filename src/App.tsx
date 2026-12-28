@@ -5,6 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { JarvisCore, NeuronCore } from "./Skins";
 import { DiagramCore, type LayerSample } from "./Diagram";
+import { CoreSwap } from "./CoreSwap";
 import { Explorer } from "./Explorer";
 import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, unload, setModel, modelInfo, type ModelInfo, MODEL, type Message, type Stats, type Odds } from "./ollama";
@@ -102,14 +103,30 @@ export default function App() {
   }, [settings.model]);
 
   const [boot, setBoot] = useState("Loading model into memory");
+  // Changing models: hold the "swapping cores" look until the new one is loaded
+  const [swapping, setSwapping] = useState(false);
+  const swap = useRef({ model: settings.model, since: 0 });
+  useEffect(() => {
+    if (swap.current.model === settings.model) return;
+    swap.current = { model: settings.model, since: Date.now() };
+    setSwapping(true);
+  }, [settings.model]);
+  // Long enough to see, even when the model loads at once
+  const swapped = () => setTimeout(() => setSwapping(false), Math.max(0, 1800 - (Date.now() - swap.current.since)));
+
   useEffect(() => {
     if (rings === "loading") return; // wait until Ollama has answered
     preload(keepAlive(settings.keep)).then(
       async () => {
         await checkLoaded();
         setBoot("");
+        swapped();
       },
-      (e) => (intro ? setBoot(`Model did not load: ${e}`) : setNotice(`Model did not load: ${e}`))
+      (e) => {
+        swapped();
+        if (intro) setBoot(`Model did not load: ${e}`);
+        else setNotice(`Model did not load: ${e}`);
+      }
     );
   }, [rings]);
 
@@ -226,9 +243,9 @@ export default function App() {
 
   const [intro, setIntro] = useState(true);
   const rush = useRef(false);
-  const asleep = !boot && !intro && !busy && !waking && loaded === null;
-  const shown: CoreState = off ? "idle" : waking ? "thinking" : asleep ? "sleeping" : state;
-  const label = waking ? "waking" : asleep ? "asleep" : state;
+  const asleep = !boot && !intro && !busy && !waking && !swapping && loaded === null;
+  const shown: CoreState = off ? "idle" : waking || swapping ? "thinking" : asleep ? "sleeping" : state;
+  const label = swapping ? "swapping cores" : waking ? "waking" : asleep ? "asleep" : state;
 
   // The wake-up lasts about 6.5 seconds once the boot screen goes
   useEffect(() => {
@@ -559,6 +576,7 @@ export default function App() {
       <SettingsMenu onReplayOff={() => shutDown(true)} builtIn={info.system} onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
+          <CoreSwap active={swapping && !off} stage={stage}>
           <Explorer active={focus && !menu && !help && !off}>
           {settings.skin === "diagram" ? (
             <DiagramCore key={run} dying={dying} data={samples} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
@@ -570,6 +588,7 @@ export default function App() {
             <Core key={run} dying={dying} state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           )}
           </Explorer>
+          </CoreSwap>
           <EffectComposer>
             <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
           </EffectComposer>
@@ -625,8 +644,8 @@ export default function App() {
             <IconButton icon="focus" label="Focus mode" onClick={() => setFocus(true)} />
             {!open && <IconButton icon="chat" label="Show chat" onClick={() => setOpen(true)} />}
           </div>
-          <div className={`emblem ${shown}`}><span>{label}</span></div>
-          <button className={asleep ? "nap wake" : "nap"} disabled={busy || waking || !!boot || loaded === undefined} onClick={toggleSleep}>
+          <div className={`emblem ${swapping ? "swapping" : shown}`}><span>{label}</span></div>
+          <button className={asleep ? "nap wake" : "nap"} disabled={busy || waking || swapping || !!boot || loaded === undefined} onClick={toggleSleep}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d={asleep
                 ? "M12 8a4 4 0 1 0 .1 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"
@@ -696,7 +715,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.38
+          STELLA Terminal - v0.1.39
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}

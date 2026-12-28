@@ -382,3 +382,7 @@ th { color: var(--yellow); }
   animation: collapse 0.6s ease-in 5.3s forwards;
 }
 @keyframes collapse { 0% { opacity: 1; scale: 1 1; } 100% { opacity: 0; scale: 0 1; } }
+
+.emblem.swapping { color: #c29bff; text-align: center; }
+.emblem.swapping span { max-width: 80px; }
+.emblem.swapping::before { animation-duration: 0.9s; }
