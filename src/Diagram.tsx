@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { part, scatter } from "./CoreSwap";
 import { RINGS_AT, ignite } from "./Core";
 import { glowing, looks, useRig, type SkinProps } from "./Skins";
 
@@ -74,6 +75,7 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
   }, [net]);
   const dots = useRef<THREE.InstancedMesh>(null);
   const marker = useRef<THREE.Mesh>(null);
+  const moved = useRef(false);
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const tip = useRef<HTMLDivElement | null>(null);
   const size = useThree((s) => s.size);
@@ -138,6 +140,31 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
       shown[c] = reveal(c);
       level[c] = (run.glow + wave * 1.5 + Math.min(hit, 2) * 2) * run.flicker;
       doubt[c] = unsure;
+    }
+
+    const apart = props.burst?.current ?? 0;
+    if (apart > 0 || moved.current) {
+      moved.current = apart > 0;
+      const shift: [number, number][] = [];
+      for (let c = 0; c < net.columns; c++) {
+        const away = part(apart, c / net.columns);
+        shift[c] = [scatter(c, 1) * away * 0.6, (c % 2 ? 1 : -1) * away * (1.5 + Math.abs(scatter(c, 2)) * 2)];
+      }
+      const position = wires.getAttribute("position") as THREE.BufferAttribute;
+      for (let v = 0; v < position.count; v++) {
+        const x = net.points[v * 3];
+        const c = Math.min(net.columns - 1, Math.max(0, Math.round((x / WIDTH + 0.5) * (net.columns - 1))));
+        position.setXY(v, x + shift[c][0], net.points[v * 3 + 1] + shift[c][1]);
+      }
+      position.needsUpdate = true;
+      const dummy = new THREE.Object3D();
+      net.nodes.forEach((n, i) => {
+        dummy.position.set(n.x + shift[n.column][0], n.y + shift[n.column][1], 0.01);
+        dummy.scale.setScalar(0.022 + n.size * 0.03);
+        dummy.updateMatrix();
+        dots.current?.setMatrixAt(i, dummy.matrix);
+      });
+      if (dots.current) dots.current.instanceMatrix.needsUpdate = true;
     }
 
     const asleep = props.state === "sleeping";

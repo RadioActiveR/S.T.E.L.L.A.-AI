@@ -1,50 +1,26 @@
-import { useRef, type ReactNode, type RefObject } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
-import * as THREE from "three";
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 
-// While models change, the core spins down into itself, then springs back open
-export function CoreSwap({ active, stage, children }: {
-  active: boolean; stage: RefObject<HTMLDivElement | null>; children: ReactNode;
-}) {
-  const group = useRef<THREE.Group>(null);
-  const viewport = useThree((s) => s.viewport);
-  const size = useThree((s) => s.size);
-  const motion = useRef({ scale: 1, speed: 0, angle: 0, spin: 0 });
+export type Burst = { current: number }; // 0 is assembled, 1 is blown apart
+
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+
+// How far one piece is from home. Pieces with a low order return first.
+export function part(burst: number, order: number) {
+  const v = clamp(burst * 1.8 - (1 - order) * 0.8);
+  return v * v * (3 - 2 * v);
+}
+
+// A steady "random" number from -1 to 1 for each piece
+export const scatter = (i: number, salt: number) => Math.sin(i * 12.9898 + salt * 78.233);
+
+// Blows the core apart while models change, then lets it reassemble
+export function BurstDriver({ active, burst }: { active: boolean; burst: Burst }) {
   const still = useRef(matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-  useFrame(({ clock }, delta) => {
-    const node = group.current;
-    const box = stage.current?.getBoundingClientRect();
-    if (!node || !box || still.current) return;
-    const m = motion.current;
+  useFrame((_, delta) => {
+    if (still.current) return;
     const step = Math.min(delta, 0.05);
-    const goal = active ? 0.3 + Math.sin(clock.elapsedTime * 9) * 0.03 : 1;
-    // A damped spring, so it overshoots a little on the way back out
-    m.speed += (goal - m.scale) * 110 * step;
-    m.speed *= Math.exp(-11 * step);
-    m.scale += m.speed * step;
-
-    if (active) {
-      m.spin += (9 - m.spin) * step * 3;
-      m.angle += m.spin * step;
-    } else {
-      // Finish on a whole turn, so the core ends the way it started
-      const whole = Math.ceil(m.angle / (Math.PI * 2)) * Math.PI * 2;
-      m.angle += (whole - m.angle) * (1 - Math.exp(-step * 4));
-      if (Math.abs(whole - m.angle) < 0.001) m.angle = 0;
-      m.spin = 0;
-    }
-
-    // Turn and shrink around the middle column, not the middle of the window
-    const unit = viewport.width / size.width;
-    const x = (box.left + box.width / 2 - size.width / 2) * unit;
-    const y = (size.height / 2 - box.top - box.height / 2) * unit;
-    const cos = Math.cos(m.angle);
-    const sin = Math.sin(m.angle);
-    node.position.set(x - m.scale * (x * cos - y * sin), y - m.scale * (x * sin + y * cos), 0);
-    node.rotation.z = m.angle;
-    node.scale.setScalar(m.scale);
+    burst.current = clamp(burst.current + (active ? step / 0.45 : -step / 1.5));
   });
-
-  return <group ref={group}>{children}</group>;
+  return null;
 }

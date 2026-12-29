@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { part, scatter } from "./CoreSwap";
 
 export type CoreState = "idle" | "thinking" | "speaking" | "error" | "sleeping";
 
@@ -68,10 +69,10 @@ function makeRing(radius: number, values?: number[]) {
   return geometry;
 }
 
-type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean; rush: { current: boolean }; settled?: boolean; dying?: { current: boolean } };
+type Props = { state: CoreState; weights: number[][]; pulses: { current: Pulse[] }; stage: { current: HTMLDivElement | null }; awake: boolean; rush: { current: boolean }; settled?: boolean; dying?: { current: boolean }; burst?: { current: number } };
 const UNSURE = new THREE.Color("#6dff8b");
 
-export default function Core({ state, weights, pulses, stage, awake, rush, settled, dying }: Props) {
+export default function Core({ state, weights, pulses, stage, awake, rush, settled, dying, burst }: Props) {
   const rings = useMemo(
     () => {
       // Scale across all layers so they can be compared
@@ -174,6 +175,11 @@ export default function Core({ state, weights, pulses, stage, awake, rush, settl
       // Waking from sleep relights the rings one by one
       const again = roused.current ? clockNow - roused.current - i * 0.045 : 1;
       if (again < 0.3) lit *= again < 0 ? 0.2 : Math.random();
+      const away = part(burst?.current ?? 0, i / LAYERS);
+      line.position.set(scatter(i, 1) * away * 1.4, scatter(i, 2) * away * 1.4, scatter(i, 3) * away * 1.5);
+      line.rotation.x = scatter(i, 4) * away * 2.2;
+      line.rotation.y = scatter(i, 5) * away * 2.2;
+      line.scale.setScalar(1 + away * (0.5 + Math.abs(scatter(i, 6))));
       line.rotation.z += delta * now.spin * (i % 2 ? 1 : -0.6) * (1 + (i % 5) * 0.2);
       // A wave travelling from the centre outward, layer by layer
       const wave = Math.pow(Math.max(0, Math.sin(t * 6 - i * 0.35)), 6) * now.pulse;
@@ -220,7 +226,7 @@ export default function Core({ state, weights, pulses, stage, awake, rush, settl
       heartColor.current.lerp(asleep ? night.current : now.color, ease);
       const glow = ignite(run.time);
       material.color.copy(heartColor.current).multiplyScalar(2.5 * flicker * glow * breath);
-      heart.current.scale.setScalar(0.6 + 0.4 * ramp(run.time, 0.4, 2.5));
+      heart.current.scale.setScalar((0.6 + 0.4 * ramp(run.time, 0.4, 2.5)) * (1 - 0.6 * (burst?.current ?? 0)));
     }
   });
 

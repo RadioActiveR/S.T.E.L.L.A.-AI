@@ -1,11 +1,12 @@
 import { useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { part, scatter } from "./CoreSwap";
 import { END, RINGS_AT, SLIDE_AT, SLIDE_FOR, ignite, ramp, type CoreState, type Pulse } from "./Core";
 
 export type SkinProps = {
   state: CoreState; pulses: { current: Pulse[] }; stage: RefObject<HTMLDivElement | null>;
-  awake: boolean; rush: { current: boolean }; settled: boolean; dying?: { current: boolean };
+  awake: boolean; rush: { current: boolean }; settled: boolean; dying?: { current: boolean }; burst?: { current: number };
 };
 
 type Look = { color: string; spin: number; glow: number; busy: number };
@@ -132,15 +133,19 @@ export function JarvisCore(props: SkinProps) {
     rings.current.forEach((ring, i) => {
       if (!ring) return;
       ring.rotation.z += delta * run.spin * (i % 2 ? 1 : -0.7);
-      ring.scale.setScalar(1 + run.wave * 0.05 * Math.sin(i * 1.7 + t * 9));
+      const away = part(props.burst?.current ?? 0, i / 8);
+      ring.scale.setScalar(1 + run.wave * 0.05 * Math.sin(i * 1.7 + t * 9) + away * (0.4 + i * 0.08));
+      ring.rotation.x = scatter(i, 1) * away * 2.5;
+      ring.rotation.y = scatter(i, 2) * away * 2.5;
       (ring.material as THREE.LineBasicMaterial).color.copy(run.color)
-        .multiplyScalar((run.glow + run.wave * 0.9) * lit(i) * run.flicker);
+        .multiplyScalar((run.glow + run.wave * 0.9) * lit(i) * run.flicker * (1 - away * 0.85));
     });
     const centre = ignite(run.time) * run.flicker * (run.glow < 0.4 ? 0.35 : 1);
     loops.current.forEach((loop, i) => {
       if (!loop) return;
       loop.rotation.x += delta * (run.spin + 0.15) * (i + 1) * 0.9;
       loop.rotation.y += delta * (run.spin + 0.1) * (3 - i);
+      loop.scale.setScalar(1 + part(props.burst?.current ?? 0, i / 3) * (2 + i));
       (loop.material as THREE.LineBasicMaterial).color.copy(run.color).multiplyScalar(1.8 * centre);
     });
     if (heart.current) {
@@ -148,7 +153,9 @@ export function JarvisCore(props: SkinProps) {
       (heart.current.material as THREE.MeshBasicMaterial).color.copy(run.color).multiplyScalar(3 * centre);
     }
     if (motes.current) {
-      motes.current.rotation.z -= delta * run.spin * 0.6;
+      const cloud = props.burst?.current ?? 0;
+      motes.current.rotation.z -= delta * (run.spin * 0.6 + cloud * 7); // dust swirls while swapping
+      motes.current.scale.setScalar(1 + cloud * 0.5 * (1 + Math.sin(t * 6) * 0.15));
       (motes.current.material as THREE.PointsMaterial).color.copy(run.color).multiplyScalar(run.glow * lit(4));
     }
     if (group.current) {
@@ -212,11 +219,37 @@ export function NeuronCore(props: SkinProps) {
   const dots = useRef<THREE.Points>(null);
   const firing = useRef<THREE.Points>(null);
   const soma = useRef<THREE.Mesh>(null);
+  const moved = useRef(false);
 
   useFrame(({ clock }, delta) => {
     const run = rig.current;
     const t = clock.elapsedTime;
     const grown = ramp(run.time, RINGS_AT, SLIDE_AT);
+    const apart = props.burst?.current ?? 0;
+    if (apart > 0 || moved.current) {
+      moved.current = apart > 0;
+      const at = new Map<THREE.Vector3, THREE.Vector3>();
+      const cell = cells.getAttribute("position") as THREE.BufferAttribute;
+      nodes.forEach((n, i) => {
+        const away = part(apart, i / NODES);
+        const p = new THREE.Vector3(scatter(i, 1), scatter(i, 2), scatter(i, 3)).multiplyScalar(away * 2.2)
+          .add(n).multiplyScalar(1 + away * 0.3);
+        at.set(n, p);
+        cell.setXYZ(i, p.x, p.y, p.z);
+      });
+      // Links shrink back into their nodes, and only regrow once those are nearly home
+      const reach = 1 - Math.min(1, apart * 3);
+      const link = web.getAttribute("position") as THREE.BufferAttribute;
+      const end = new THREE.Vector3();
+      edges.forEach(([a, b], i) => {
+        const from = at.get(a)!;
+        end.lerpVectors(from, at.get(b)!, reach);
+        link.setXYZ(i * 2, from.x, from.y, from.z);
+        link.setXYZ(i * 2 + 1, end.x, end.y, end.z);
+      });
+      cell.needsUpdate = true;
+      link.needsUpdate = true;
+    }
     web.setDrawRange(0, Math.floor(edges.length * grown) * 2);
     cells.setDrawRange(0, Math.floor(NODES * grown));
 
@@ -235,7 +268,7 @@ export function NeuronCore(props: SkinProps) {
       position.setXYZ(i, point.x, point.y, point.z);
     });
     position.needsUpdate = true;
-    sparks.setDrawRange(0, active);
+    sparks.setDrawRange(0, apart > 0.05 ? 0 : active);
 
     const paint = (object: THREE.Object3D | null, amount: number) => {
       const material = (object as THREE.LineSegments | null)?.material as THREE.LineBasicMaterial | undefined;

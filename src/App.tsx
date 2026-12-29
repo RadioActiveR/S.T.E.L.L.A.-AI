@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { JarvisCore, NeuronCore } from "./Skins";
 import { DiagramCore, type LayerSample } from "./Diagram";
-import { CoreSwap } from "./CoreSwap";
+import { BurstDriver } from "./CoreSwap";
 import { Explorer } from "./Explorer";
 import Core, { type CoreState, type Pulse } from "./Core";
 import { chat, modelPath, preload, unload, setModel, modelInfo, type ModelInfo, MODEL, type Message, type Stats, type Odds } from "./ollama";
@@ -105,6 +105,7 @@ export default function App() {
   const [boot, setBoot] = useState("Loading model into memory");
   // Changing models: hold the "swapping cores" look until the new one is loaded
   const [swapping, setSwapping] = useState(false);
+  const burst = useRef(0); // how far the core is blown apart
   const swap = useRef({ model: settings.model, since: 0 });
   useEffect(() => {
     if (swap.current.model === settings.model) return;
@@ -576,19 +577,18 @@ export default function App() {
       <SettingsMenu onReplayOff={() => shutDown(true)} builtIn={info.system} onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <div className="space">
         <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
-          <CoreSwap active={swapping && !off} stage={stage}>
+          <BurstDriver active={swapping && !off} burst={burst} />
           <Explorer active={focus && !menu && !help && !off}>
           {settings.skin === "diagram" ? (
-            <DiagramCore key={run} dying={dying} data={samples} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <DiagramCore key={run} burst={burst} dying={dying} data={samples} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : settings.skin === "jarvis" ? (
-            <JarvisCore key={run} dying={dying} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <JarvisCore key={run} burst={burst} dying={dying} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : settings.skin === "neuron" ? (
-            <NeuronCore key={run} dying={dying} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <NeuronCore key={run} burst={burst} dying={dying} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           ) : (
-            <Core key={run} dying={dying} state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
+            <Core key={run} burst={burst} dying={dying} state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
           )}
           </Explorer>
-          </CoreSwap>
           <EffectComposer>
             <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
           </EffectComposer>
@@ -715,7 +715,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.39
+          STELLA Terminal - v0.1.40
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
