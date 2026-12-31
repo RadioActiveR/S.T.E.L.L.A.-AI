@@ -74,6 +74,7 @@ export default function App() {
   useEffect(() => {
     if (swap.current.model === settings.model) return;
     swap.current = { model: settings.model, since: Date.now() };
+    setMenu(false); // out of the way, so the swap can be seen
     setSwapping(true);
   }, [settings.model]);
   // Long enough to see, even when the model loads at once
@@ -451,7 +452,7 @@ export default function App() {
 
   return (
     <main
-      className={`hud${off ? " dying" : ""} ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}`}
+      className={`hud${off ? " dying" : ""} ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}${swapping && !off ? " swapping" : ""}`}
       style={{ "--chat": `${settings.width}px` } as React.CSSProperties}
     >
       {hovering && <div className="drop-here">Drop to attach</div>}
@@ -463,6 +464,7 @@ export default function App() {
         </>
       )}
       <CodeRain />
+      <div className="pulse" aria-hidden="true" />
       <div className="veil" aria-hidden="true" />
       <SettingsMenu onReplayOff={() => shutDown(true)} builtIn={info.system} onReplay={replayBoot} onExport={backup.exportBackup} onImport={backup.importBackup} status={backup.status} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <CoreView skin={settings.skin} swapping={swapping && !off} explore={focus && !menu && !help && !off}
@@ -541,7 +543,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.41
+          STELLA Terminal - v0.1.42
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
