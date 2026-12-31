@@ -465,6 +465,7 @@ export default function App() {
       )}
       <CodeRain />
       <div className="pulse" aria-hidden="true" />
+      <div className="edges" aria-hidden="true" />
       <div className="veil" aria-hidden="true" />
       <SettingsMenu onReplayOff={() => shutDown(true)} builtIn={info.system} onReplay={replayBoot} onExport={backup.exportBackup} onImport={backup.importBackup} status={backup.status} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
       <CoreView skin={settings.skin} swapping={swapping && !off} explore={focus && !menu && !help && !off}
@@ -543,7 +544,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.42
+          STELLA Terminal - v0.1.43
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
