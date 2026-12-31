@@ -1,26 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { Canvas } from "@react-three/fiber";
-import { EffectComposer, Bloom } from "@react-three/postprocessing";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
-import { JarvisCore, NeuronCore } from "./Skins";
-import { DiagramCore, type LayerSample } from "./Diagram";
-import { BurstDriver } from "./CoreSwap";
-import { Explorer } from "./Explorer";
-import Core, { type CoreState, type Pulse } from "./Core";
-import { chat, modelPath, preload, unload, setModel, modelInfo, type ModelInfo, MODEL, type Message, type Stats, type Odds } from "./ollama";
+import { type CoreState, type Pulse } from "./Core";
+import { chat, preload, unload, setModel, modelInfo, type ModelInfo, type Message, type Stats, type Odds } from "./ollama";
 import { listChats, saveChat, deleteChat, renameChat, pinChat, type Chat } from "./history";
-import { CodeRain, Panel, Spark, SystemPanels, useLoaded, type Metrics } from "./Hud";
+import { CodeRain, SystemPanels, useLoaded, type Metrics } from "./Hud";
 import { isOwner, speakerLine, withoutTag } from "./prompt";
-import { readAttachment, TYPES } from "./attachments";
+import { TYPES } from "./attachments";
 import { Drawer } from "./SavedChats";
-import Reply, { IconButton, Time } from "./Message";
+import { IconButton } from "./Message";
 import { lookUp } from "./knowledge";
 import { KnowledgeMenu } from "./KnowledgeMenu";
-import { makeBackup, restoreBackup } from "./backup";
 import { remember, recall } from "./memory";
 import { Alerts, exportChat, loadSettings, keepAlive, SettingsMenu, ShortcutsMenu, DEFAULTS, HELP, type Settings } from "./Extras";
 import "./App.css";
+import { BootScreen } from "./BootScreen";
+import { ChatLog } from "./ChatLog";
+import { CoreView } from "./CoreView";
+import { StatusPanels } from "./StatusPanels";
+import { useAttachment } from "./useAttachment";
+import { useBackup } from "./useBackup";
+import { useModelWeights } from "./useModelWeights";
 
 export default function App() {
   const [state, setState] = useState<CoreState>("idle");
@@ -36,15 +35,13 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [full, setFull] = useState(true);
   const [leaving, setLeaving] = useState(false);
-  const [file, setFile] = useState<Message["file"]>();
   const picker = useRef<HTMLInputElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [recalled, setRecalled] = useState<string[]>([]);
   setModel(settings.model);
   const toggleFull = () => invoke<boolean>("toggle_fullscreen").then(setFull);
   const [doomed, setDoomed] = useState(0);
-  const [weights, setWeights] = useState<number[][]>([]);
-  const [rings, setRings] = useState("loading");
+  const { weights, rings, samples, sampleError } = useModelWeights(settings.model, settings.skin);
   const [doubt, setDoubt] = useState<Odds | null>(null);
   const [speeds, setSpeeds] = useState<number[]>([]);
   const [loaded, checkLoaded] = useLoaded();
@@ -52,7 +49,6 @@ export default function App() {
   if (loaded?.context_length) lastLimit.current = loaded.context_length;
   const limit = lastLimit.current; // still known while the model sleeps
   const [waking, setWaking] = useState(false);
-  const [showMemories, setShowMemories] = useState(false);
   const [reading, setReading] = useState<Metrics | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [library, setLibrary] = useState(false);
@@ -63,44 +59,12 @@ export default function App() {
   const pulses = useRef<Pulse[]>([]);
   const chatId = useRef(Date.now());
   const abort = useRef<AbortController | null>(null);
-  const end = useRef<HTMLDivElement>(null);
   const busy = state === "thinking" || state === "speaking";
-
-  useEffect(() => {
-    end.current?.scrollIntoView();
-  }, [messages]);
 
   const refresh = () => listChats().then(setChats);
   useEffect(() => {
     refresh();
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setRings("loading");
-    invoke("set_model", { name: settings.model });
-    // Retries while Ollama is still starting
-    async function load(tries: number) {
-      try {
-        const layers = await invoke<number[][]>("layer_weights", { path: await modelPath() });
-        if (!layers.length) throw new Error("No layer weights found");
-        if (cancelled) return;
-        setWeights(layers);
-        setRings(`${layers.length} real layers`);
-      } catch (e) {
-        if (cancelled) return;
-        if (tries > 0) setTimeout(() => load(tries - 1), 1500);
-        else {
-          setWeights([]);
-          setRings(`placeholder (${e})`);
-        }
-      }
-    }
-    load(5);
-    return () => {
-      cancelled = true;
-    };
-  }, [settings.model]);
 
   const [boot, setBoot] = useState("Loading model into memory");
   // Changing models: hold the "swapping cores" look until the new one is loaded
@@ -131,18 +95,6 @@ export default function App() {
     );
   }, [rings]);
 
-  useEffect(() => {
-    const leave = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFocus(false);
-      if (e.key === "F11") {
-        e.preventDefault();
-        toggleFull();
-      }
-    };
-    addEventListener("keydown", leave);
-    return () => removeEventListener("keydown", leave);
-  }, []);
-
   const [, used, total, temp] = reading?.gpu?.values ?? [];
   const problems = [
     temp != null && temp >= 85 && { id: "heat", text: `GPU is running hot: ${temp} °C` },
@@ -162,35 +114,12 @@ export default function App() {
     }
   }
 
-  async function attach(name: string, load: () => Promise<ArrayBuffer>) {
-    setNotice(`Reading ${name}`);
-    try {
-      const result = await readAttachment(name, await load());
-      setFile(result.file);
-      setNotice(result.note);
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
-    }
-  }
+  const { file, setFile, hovering, attach } = useAttachment(setNotice, () => {
+    setFocus(false);
+    setOpen(true);
+  });
 
-  // The desktop window handles drops itself and hands us file paths
-  const [hovering, setHovering] = useState(false);
-  useEffect(() => {
-    const listening = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      if (payload.type === "enter") setHovering(payload.paths.length > 0);
-      if (payload.type === "leave") setHovering(false);
-      if (payload.type !== "drop") return;
-      setHovering(false);
-      const path = payload.paths[0];
-      if (!path) return;
-      setFocus(false);
-      setOpen(true);
-      attach(path.split(/[\\/]/).pop()!, () => invoke<ArrayBuffer>("read_attachment", { path }));
-    });
-    return () => {
-      listening.then((stop) => stop());
-    };
-  }, []);
+  const backup = useBackup(settings, change, () => refresh());
 
   function command(name: string) {
     setDraft("");
@@ -269,48 +198,21 @@ export default function App() {
     setTimeout(() => setIntro(false), 600);
   }
 
-  const [backupStatus, setBackupStatus] = useState("");
-
-  async function exportBackup() {
-    try {
-      const path = await invoke<string>("save_backup", { text: await makeBackup(settings) });
-      setBackupStatus(`Saved to ${path}`);
-    } catch (e) {
-      setBackupStatus(`Export failed: ${e}`);
-    }
-  }
-
-  async function importBackup(file: File) {
-    try {
-      const result = await restoreBackup(await file.text());
-      change({ ...DEFAULTS, ...settings, ...result.settings });
-      await refresh();
-      setBackupStatus(`Imported ${result.added} chats, your intelligence files and settings`);
-    } catch (e) {
-      setBackupStatus(`Import failed: ${e}`);
-    }
-  }
-
-  const memoryBox = useRef<HTMLDivElement>(null);
-
-  // A click anywhere else closes the notes pop-out
-  useEffect(() => {
-    if (!showMemories) return;
-    const outside = (e: PointerEvent) => !memoryBox.current?.contains(e.target as Node) && setShowMemories(false);
-    addEventListener("pointerdown", outside);
-    return () => removeEventListener("pointerdown", outside);
-  }, [showMemories]);
-
   // Keyboard shortcuts. Re-attached on every render so they see current state.
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
+      if (e.key === "F11") {
+        e.preventDefault();
+        toggleFull();
+        return;
+      }
       if (off) return;
       if (e.key === "Escape") {
+        setFocus(false);
         setMenu(false);
         setHelp(false);
         setDrawer(false);
         setLibrary(false);
-        setShowMemories(false);
         return;
       }
       if (!e.ctrlKey || e.altKey || e.repeat || intro) return;
@@ -332,19 +234,7 @@ export default function App() {
     return () => removeEventListener("keydown", shortcut);
   });
 
-  const [samples, setSamples] = useState<LayerSample[]>([]);
-  const [sampleError, setSampleError] = useState("");
   const [run, setRun] = useState(0); // changing it restarts the skin's wake-up
-
-  useEffect(() => {
-    if (settings.skin !== "diagram" || rings === "loading") return;
-    setSamples([]);
-    setSampleError("");
-    modelPath()
-      .then((path) => invoke<LayerSample[]>("layer_samples", { path }))
-      .then(setSamples, (e) => setSampleError(String(e)));
-  }, [settings.skin, settings.model, rings]);
-
 
   // Panels away, lights out ring by ring, then quit. A replay boots again instead.
   function shutDown(replay: boolean) {
@@ -356,7 +246,6 @@ export default function App() {
     setHelp(false);
     setDrawer(false);
     setLibrary(false);
-    setShowMemories(false);
     setFocus(true);
     setTimeout(() => (dying.current = true), 700);
     setTimeout(() => {
@@ -451,6 +340,7 @@ export default function App() {
     setNotice("");
     setStats(null);
     setRecalled([]);
+    setDoubt(null);
     setState("idle");
   }
 
@@ -574,26 +464,10 @@ export default function App() {
       )}
       <CodeRain />
       <div className="veil" aria-hidden="true" />
-      <SettingsMenu onReplayOff={() => shutDown(true)} builtIn={info.system} onReplay={replayBoot} onExport={exportBackup} onImport={importBackup} status={backupStatus} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
-      <div className="space">
-        <Canvas camera={{ position: [0, 0, 6.5], fov: 45 }} dpr={1}>
-          <BurstDriver active={swapping && !off} burst={burst} />
-          <Explorer active={focus && !menu && !help && !off}>
-          {settings.skin === "diagram" ? (
-            <DiagramCore key={run} burst={burst} dying={dying} data={samples} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
-          ) : settings.skin === "jarvis" ? (
-            <JarvisCore key={run} burst={burst} dying={dying} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
-          ) : settings.skin === "neuron" ? (
-            <NeuronCore key={run} burst={burst} dying={dying} state={shown} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
-          ) : (
-            <Core key={run} burst={burst} dying={dying} state={shown} weights={weights} pulses={pulses} stage={stage} awake={!boot} rush={rush} settled={!intro} />
-          )}
-          </Explorer>
-          <EffectComposer>
-            <Bloom mipmapBlur intensity={1.1} luminanceThreshold={0.2} />
-          </EffectComposer>
-        </Canvas>
-      </div>
+      <SettingsMenu onReplayOff={() => shutDown(true)} builtIn={info.system} onReplay={replayBoot} onExport={backup.exportBackup} onImport={backup.importBackup} status={backup.status} shown={menu} settings={settings} onChange={change} onClose={() => setMenu(false)} />
+      <CoreView skin={settings.skin} swapping={swapping && !off} explore={focus && !menu && !help && !off}
+        data={samples} weights={weights} run={run} burst={burst} dying={dying} state={shown} pulses={pulses}
+        stage={stage} awake={!boot} rush={rush} settled={!intro} />
       <Alerts problems={problems} />
       {focus && !off && (
         <div className="leave"><IconButton icon="close" label="Leave focus mode" onClick={() => setFocus(false)} /></div>
@@ -609,13 +483,7 @@ export default function App() {
       {(drawer || library) && <div className="backdrop" onPointerDown={() => { setDrawer(false); setLibrary(false); }} />}
       <ShortcutsMenu shown={help} onClose={() => setHelp(false)} />
       <KnowledgeMenu shown={library} onClose={() => setLibrary(false)} />
-      <div className={boot ? "boot" : "boot gone"} role="status">
-          <h2>STELLA boot sequence</h2>
-          <div className="loader" aria-hidden="true" />
-          <p>Reading layer weights: {rings}</p>
-          <p>{rings === "loading" ? "Waiting for Ollama" : boot}</p>
-          <button onClick={() => setBoot("")}>Skip</button>
-        </div>
+      <BootScreen boot={boot} rings={rings} onSkip={() => setBoot("")} />
       <div className="visor" aria-hidden="true" />
 
       <aside className="left">
@@ -654,50 +522,8 @@ export default function App() {
             {asleep ? "Wake" : "Sleep"}
           </button>
         </div>
-        <Panel title="Neural core">
-          <dl>
-            <dt>Model</dt><dd>{MODEL}</dd>
-            <dt>Personality</dt><dd>{own ? "Model's own" : "STELLA"}</dd>
-            <dt>Rings</dt><dd>{rings}</dd>
-            {settings.skin === "diagram" && sampleError && <><dt>Diagram</dt><dd>{sampleError}</dd></>}
-          </dl>
-        </Panel>
-        <Panel title="Tokens per second">
-          <dd>{stats ? stats.speed.toFixed(1) : "none yet"}</dd>
-          <Spark values={speeds} />
-        </Panel>
-        <Panel title="Context">
-          <dd>{stats?.context ?? 0}{limit ? ` of ${limit}` : ""} tokens</dd>
-          {limit && <meter min={0} max={limit} value={stats?.context ?? 0} />}
-        </Panel>
-        <Panel title="Model memory">
-          <dd>
-            {loaded
-              ? `${Math.round((loaded.size_vram / loaded.size) * 100)}% on GPU of ${(loaded.size / 1e9).toFixed(1)} GB`
-              : loaded === null ? "Sleeping, wakes on next message" : "waiting for Ollama"}
-          </dd>
-        </Panel>
-        {recalled.length > 0 && (
-          <div className="memories" ref={memoryBox}>
-            <button className="small" aria-expanded={showMemories} onClick={() => setShowMemories(!showMemories)}>
-              {recalled.length} {recalled.length === 1 ? "note" : "notes"} used
-            </button>
-            {showMemories && (
-              <Panel title="Used in this reply">
-                {recalled.map((r, i) => <dd key={i}>{r.slice(0, 120)}</dd>)}
-              </Panel>
-            )}
-          </div>
-        )}
-        {doubt && (
-          <Panel title="Last unsure choice">
-            <div className="choices">
-            {doubt.top_logprobs?.map((t) => (
-              <dd key={t.token}>{JSON.stringify(t.token)} {Math.round(Math.exp(t.logprob) * 100)}%</dd>
-            ))}
-            </div>
-          </Panel>
-        )}
+        <StatusPanels own={own} rings={rings} diagramError={settings.skin === "diagram" ? sampleError : ""} stats={stats}
+          speeds={speeds} limit={limit} loaded={loaded} recalled={recalled} doubt={doubt} />
       </aside>
 
       {/* Collapsed rather than removed, so a half-typed message survives */}
@@ -715,7 +541,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.40
+          STELLA Terminal - v0.1.41
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
@@ -726,26 +552,7 @@ export default function App() {
             <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
           </span>
         </header>
-        <div className="log" aria-live="polite">
-          {messages.map((m, i) =>
-            m.role === "user" ? (
-              <div key={i} className="msg">
-                <p className="user">{isOwner(m.content) ? "" : "> "}{m.content}</p>
-                {m.file && <p className="file">Attached: {m.file.name}</p>}
-                <Time at={m.time} />
-              </div>
-            ) : (
-              <Reply key={i} text={m.content} at={m.time}
-                onRetry={!busy && i === messages.length - 1 ? regenerate : undefined} />
-            )
-          )}
-          {!busy && messages[messages.length - 1]?.role === "user" && (
-            <IconButton icon="retry" label="Try again" onClick={regenerate} />
-          )}
-          {notice && <p className="notice">{notice}</p>}
-          {error && <p role="alert">{error}</p>}
-          <div ref={end} />
-        </div>
+        <ChatLog messages={messages} busy={busy} notice={notice} error={error} onRegenerate={regenerate} />
         {file && (
           <div className="attached">
             {file.name}
