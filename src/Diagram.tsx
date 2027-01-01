@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { part, scatter } from "./CoreSwap";
+import { part } from "./CoreSwap";
 import { RINGS_AT, ignite } from "./Core";
 import { glowing, looks, useRig, type SkinProps } from "./Skins";
 
@@ -143,23 +143,34 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
     }
 
     const apart = props.burst?.current ?? 0;
+    const turn = apart * apart * (3 - 2 * apart);
+    if (group.current) {
+      group.current.rotation.y = turn * 0.85;
+      group.current.rotation.x = turn * 0.22;
+    }
     if (apart > 0 || moved.current) {
       moved.current = apart > 0;
-      const shift: [number, number][] = [];
-      for (let c = 0; c < net.columns; c++) {
+      // Where a point on the flat diagram sits once its column has rolled into a ring
+      const place = (x: number, y: number, c: number): [number, number, number] => {
         const away = part(apart, c / net.columns);
-        shift[c] = [scatter(c, 1) * away * 0.6, (c % 2 ? 1 : -1) * away * (1.5 + Math.abs(scatter(c, 2)) * 2)];
-      }
+        const n = Math.round(((nodeY(0) - y) / 3.6) * (NODES - 1));
+        const angle = (Math.min(n, NODES) / NODES) * Math.PI * 2 + c * 0.12 + apart * 1.5;
+        return [
+          x * (1 - away * 0.4),
+          y + (Math.cos(angle) * 1.3 - y) * away,
+          Math.sin(angle) * 1.3 * away,
+        ];
+      };
       const position = wires.getAttribute("position") as THREE.BufferAttribute;
       for (let v = 0; v < position.count; v++) {
         const x = net.points[v * 3];
         const c = Math.min(net.columns - 1, Math.max(0, Math.round((x / WIDTH + 0.5) * (net.columns - 1))));
-        position.setXY(v, x + shift[c][0], net.points[v * 3 + 1] + shift[c][1]);
+        position.setXYZ(v, ...place(x, net.points[v * 3 + 1], c));
       }
       position.needsUpdate = true;
       const dummy = new THREE.Object3D();
       net.nodes.forEach((n, i) => {
-        dummy.position.set(n.x + shift[n.column][0], n.y + shift[n.column][1], 0.01);
+        dummy.position.set(...place(n.x, n.y, n.column));
         dummy.scale.setScalar(0.022 + n.size * 0.03);
         dummy.updateMatrix();
         dots.current?.setMatrixAt(i, dummy.matrix);
@@ -172,7 +183,8 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
     net.colors.forEach((color, i) => {
       const c = net.column[i];
       // A wire appears only once both of its ends are lit
-      const k = level[c] * Math.min(1, shown[c], shown[Math.min(c + 1, net.columns - 1)]);
+      const arch = net.points[i * 3 + 1] > 1.7 ? 1 - turn : 1;
+      const k = level[c] * Math.min(1, shown[c], shown[Math.min(c + 1, net.columns - 1)]) * (1 - turn * 0.82) * arch;
       const grey = asleep ? (color.r + color.g + color.b) / 3 : 0;
       paint.setXYZ(i, (grey || color.r) * k, (grey || color.g) * k, (grey || color.b) * k);
     });
@@ -181,7 +193,7 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
     const shade = new THREE.Color();
     net.nodes.forEach((n, i) => {
       shade.copy(run.color).lerp(UNSURE, Math.min(1, doubt[n.column] * 1.6));
-      dots.current?.setColorAt(i, shade.multiplyScalar(level[n.column] * shown[n.column] * (0.35 + n.size)));
+      dots.current?.setColorAt(i, shade.multiplyScalar(level[n.column] * shown[n.column] * (0.35 + n.size) * (1 - turn * 0.4)));
     });
     if (dots.current?.instanceColor) dots.current.instanceColor.needsUpdate = true;
 
@@ -224,7 +236,7 @@ export function DiagramCore(props: SkinProps & { data: LayerSample[] }) {
         <lineBasicMaterial {...glowing} vertexColors />
       </lineSegments>
       <instancedMesh key={net.nodes.length} ref={dots} args={[undefined, undefined, net.nodes.length]} frustumCulled={false}>
-        <circleGeometry args={[1, 12]} />
+        <sphereGeometry args={[1, 10, 8]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
       <mesh ref={marker} visible={false}>

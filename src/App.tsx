@@ -122,6 +122,13 @@ export default function App() {
 
   const backup = useBackup(settings, change, () => refresh());
 
+  // Brings the terminal into view while a file is being dragged over the window
+  useEffect(() => {
+    if (!hovering) return;
+    setFocus(false);
+    setOpen(true);
+  }, [hovering]);
+
   function command(name: string) {
     setDraft("");
     if (name === "/new") show(Date.now(), []);
@@ -455,7 +462,6 @@ export default function App() {
       className={`hud${off ? " dying" : ""} ${boot ? "booting" : "awake"}${focus ? " focus" : open ? "" : " closed"}${dragging ? " dragging" : ""}${swapping && !off ? " swapping" : ""}`}
       style={{ "--chat": `${settings.width}px` } as React.CSSProperties}
     >
-      {hovering && <div className="drop-here">Drop to attach</div>}
       {off && (
         <>
           <div className="skipper" />
@@ -544,7 +550,7 @@ export default function App() {
           onLostPointerCapture={() => setDragging(false)}
         />
         <header>
-          STELLA Terminal - v0.1.43
+          STELLA Terminal - v0.1.44
           <span className="tools-right">
             {info.thinking && (
               <button className="switch" role="switch" aria-checked={settings.think} disabled={busy}
@@ -555,7 +561,10 @@ export default function App() {
             <IconButton icon="minimize" label="Minimize chat" onClick={() => setOpen(false)} />
           </span>
         </header>
-        <ChatLog messages={messages} busy={busy} notice={notice} error={error} onRegenerate={regenerate} />
+        <div className="logwrap">
+          <ChatLog messages={messages} busy={busy} notice={notice} error={error} onRegenerate={regenerate} />
+          {hovering && <div className="drop-here">Drop to attach</div>}
+        </div>
         {file && (
           <div className="attached">
             {file.name}
